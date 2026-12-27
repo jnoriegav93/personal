@@ -7,7 +7,7 @@
 <title>Álbum de figuras</title>
 <link rel="icon" href="icon.svg" type="image/svg+xml">
 <link rel="apple-touch-icon" href="icon.png">
-<link rel="stylesheet" href="style.css?v=3">
+<link rel="stylesheet" href="style.css?v=4">
 </head>
 <body>
 <header class="glass">
@@ -33,10 +33,11 @@
       <button data-f="h" aria-pressed="false"><i class="f-h"></i>Horizontal</button>
       <button data-f="c" aria-pressed="false"><i class="f-c"></i>Cuadrada</button>
     </div>
+    <div class="zooms" id="zooms" role="group" aria-label="Zoom" hidden></div>
     <div class="barra" id="barra" hidden>
       <button id="btnSalirCaptura" hidden>Cancelar</button><button class="principal" id="btnCapturar" hidden>Capturar</button>
       <button id="btnPausa">Pausar</button>
-      <button id="btnLuz" aria-pressed="false" hidden>Linterna</button>
+      <button id="btnLuz" aria-pressed="false"><svg viewBox="0 0 24 24" width="18" height="18" aria-hidden="true"><path d="M13 2 5 13.5h5.5L10 22l9-12.5h-6z" fill="currentColor"/></svg>Flash</button>
     </div>
   </div>
 
@@ -63,18 +64,22 @@
       <div class="glass tarjeta resultado" id="resultado">
         <output id="codigo">—</output>
         <div><strong id="veredicto">Sin lecturas</strong><span id="detalle">El último número leído aparecerá aquí</span></div>
-        <button id="btnAccion" hidden></button>
       </div>
       <div class="glass tarjeta">
-        <label class="campo">Al leer <select id="modo"><option value="agregar">Agregar al inventario</option><option value="consultar">Solo consultar</option></select></label>
+        <h2>Escaneadas: <span id="tTotal">0</span></h2>
+        <p id="tResumen"></p>
+        <div class="fila" id="tAcciones"><button id="tLimpiar">Limpiar</button><button class="principal" id="tAgregar">Agregar a biblioteca</button></div>
+        <div class="marcoTabla"><table id="tabla"><thead><tr><th>#</th><th>Número</th><th>Estado</th><th><span class="oculto">Quitar</span></th></tr></thead><tbody id="tFilas"></tbody></table></div>
+      </div>
+      <div class="glass tarjeta">
         <label class="campo">Formato <select id="selFormato"></select></label>
       </div>
       <details class="glass tarjeta">
         <summary>¿No la lee? Prueba esto</summary>
         <ul class="puntos">
-          <li>Acerca la figura hasta que llene casi todo el marco.</li>
+          <li>Si el número se ve borroso, aleja el teléfono y sube el zoom: de muy cerca la cámara no enfoca.</li>
           <li>Mantén el teléfono paralelo a la figura y quieto un segundo.</li>
-          <li>Evita sombras y brillos sobre el número. Usa la linterna si está oscuro.</li>
+          <li>Evita sombras y brillos sobre el número. Enciende el <b>Flash</b> si está oscuro.</li>
           <li>No tapes el círculo del número con los dedos.</li>
           <li>Separa las figuras: lee una a la vez.</li>
           <li>Si dice "formato no guardado", toca <b>Guardar este formato</b>.</li>
@@ -121,7 +126,7 @@
 
 <nav class="glass">
   <button data-v="Escanear" aria-current="page">Escanear</button>
-  <button data-v="Inventario">Inventario</button>
+  <button data-v="Inventario">Biblioteca</button>
   <button data-v="Formatos">Formatos</button>
 </nav>
 
@@ -177,9 +182,10 @@
 </dialog>
 <div id="aviso" class="glass msj" role="alert" hidden></div>
 
-<script src="vision.js?v=3"></script>
-<script src="plantillas.js?v=3"></script>
-<script src="tutorial.js?v=3"></script>
-<script src="app.js?v=3"></script>
+<script src="digitos.js?v=4"></script>
+<script src="vision.js?v=4"></script>
+<script src="plantillas.js?v=4"></script>
+<script src="tutorial.js?v=4"></script>
+<script src="app.js?v=4"></script>
 </body>
 </html>

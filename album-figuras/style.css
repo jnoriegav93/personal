@@ -104,3 +104,14 @@ dialog .fila button{flex:1 1 auto}
 #tEscena svg{display:block;width:100%;height:auto;max-height:46dvh;border-radius:16px;background:#0a103099}
 #tTexto{min-height:7.4em}
 .puntitos{display:flex;justify-content:center;gap:7px;margin:4px 0 12px}.puntitos i{width:8px;height:8px;border-radius:9px;background:#fff5;transition:width .2s}.puntitos .aqui{width:24px;background:#fff}
+.barra button{display:flex;align-items:center;gap:6px}
+#btnLuz[aria-pressed=true]{background:var(--falta)!important;color:#1b1600;border-color:var(--falta)}
+.zooms{position:absolute;right:10px;top:50%;transform:translateY(-50%);display:flex;flex-direction:column;gap:6px}
+.zooms button{width:48px;padding:0;border-radius:50%;height:48px;background:#0a1030b8;font-size:.9rem}
+.zooms button[aria-pressed=true]{background:#fff;color:#10162f;font-weight:700}
+.marcoTabla{max-height:330px;overflow:auto}
+table{width:100%;border-collapse:collapse;font-variant-numeric:tabular-nums}
+th{text-align:left;font-size:.85rem;font-weight:500;color:var(--suave);padding:6px}
+td{padding:4px 6px;border-top:1px solid var(--borde)}td:first-child{color:var(--suave)}td b{font-size:1.2rem}td:last-child{text-align:right;width:52px}
+.oculto{position:absolute;clip-path:inset(50%)}
+#tAcciones #tAgregar{flex:1 0 auto}#tAcciones #tLimpiar{flex:1 1 auto}

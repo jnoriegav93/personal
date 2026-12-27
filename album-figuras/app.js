@@ -1,6 +1,7 @@
 // Álbum de figuras: reconoce el formato del reverso, lee el código y lleva el inventario local.
 const CDN = "https://cdn.jsdelivr.net/npm/tesseract.js@7.0.0/dist/tesseract.min.js";
-const COINCIDENCIAS = 3;      // lecturas iguales seguidas para aceptar
+const PUNTOS = 2;             // lecturas iguales seguidas para aceptar (las dudosas valen la mitad)
+const SEGURO = 0.9, DUDOSO = 0.6; // confianza del lector de dígitos (0 a 1)
 const CONFIANZA_MIN = 60;     // confianza mínima del OCR (0 a 100)
 const PARECIDO_MIN = 0.55;    // parecido mínimo del diseño para reconocer un formato (0 a 1)
 const RETIRO_MS = 900;        // tiempo sin figura a la vista antes de poder contar otra igual
@@ -77,7 +78,17 @@ function prepararOCR() {
   })().catch(e => { cargaOCR = null; throw e; });
 }
 let fueraDeRango = "";
-async function leerCodigo({ imagen, piezas }, tipo) {
+// Lector rápido de dígitos. Devuelve el código y cuánto vale la lectura.
+function leerRapido(a) {
+  const l = Vision.leerNumero(a);
+  if (l.conf < DUDOSO) return { ...l, codigo: "", puntos: 0 };
+  const codigo = normalizar(l.texto, "num");
+  if (!codigo) fueraDeRango = String(+l.texto);
+  return { ...l, codigo, puntos: l.conf >= SEGURO ? 1 : .5 };
+}
+// Lector general (Tesseract): para letras y tipografías raras.
+async function leerCodigo(a, tipo) {
+  const { imagen, piezas } = a.limpiar();
   if (tipoOCR !== tipo) {
     await worker.setParameters({
       tessedit_pageseg_mode: "7",
@@ -98,16 +109,25 @@ async function leerCodigo({ imagen, piezas }, tipo) {
 
 /* ---------- Imagen ---------- */
 // De una fuente (video o imagen) saca color reducido, gris medio y gris completo.
-const lc = [0, 1, 2].map(() => document.createElement("canvas").getContext("2d", { willReadFrequently: true }));
+const lc = [0, 1, 2, 3].map(() => document.createElement("canvas").getContext("2d", { willReadFrequently: true }));
+// Copiar la imagen completa es lo más lento en un teléfono: se toma una versión de 640 px y,
+// del original, solo el trozo del número.
 function muestrear(fuente, sx, sy, sw, sh) {
-  const a = (ctx, ancho) => {
-    const k = Math.min(1, ancho / Math.max(sw, sh));
-    ctx.canvas.width = Math.round(sw * k); ctx.canvas.height = Math.round(sh * k);
-    ctx.drawImage(fuente, sx, sy, sw, sh, 0, 0, ctx.canvas.width, ctx.canvas.height);
-    return ctx.getImageData(0, 0, ctx.canvas.width, ctx.canvas.height);
+  const tomar = (ctx, de, x, y, w, h, W, H) => { ctx.canvas.width = W; ctx.canvas.height = H; ctx.drawImage(de, x, y, w, h, 0, 0, W, H); return ctx.getImageData(0, 0, W, H); };
+  const k = lado => Math.min(1, lado / Math.max(sw, sh)), kP = k(1600), kM = k(640);
+  const media = Vision.aGris(tomar(lc[1], fuente, sx, sy, sw, sh, Math.round(sw * kM), Math.round(sh * kM)));
+  let chica, plena;
+  return {
+    media, w: sw, h: sh, kP,
+    get chica() { const { w, h } = media, k = Math.min(1, 240 / Math.max(w, h)); return chica ??= tomar(lc[0], lc[1].canvas, 0, 0, w, h, Math.round(w * k), Math.round(h * k)); },
+    get plena() { return plena ??= Vision.aGris(tomar(lc[2], fuente, sx, sy, sw, sh, Math.round(sw * kP), Math.round(sh * kP))); },
+    trozo(q, z) {
+      const m = Math.max(z.w, z.h) * .6, ps = [[z.x - m, z.y - m], [z.x + z.w + m, z.y - m], [z.x + z.w + m, z.y + z.h + m], [z.x - m, z.y + z.h + m]].map(([u, v]) => Vision.punto(q, u, v));
+      const lim = (v, t) => Math.max(0, Math.min(t, Math.round(v))), xs = ps.map(p => p[0]), ys = ps.map(p => p[1]), W = Math.round(sw * kP), H = Math.round(sh * kP);
+      const x = lim(Math.min(...xs), W - 8), y = lim(Math.min(...ys), H - 8), w = Math.max(8, lim(Math.max(...xs), W) - x), h = Math.max(8, lim(Math.max(...ys), H) - y);
+      return { img: Vision.aGris(tomar(lc[3], fuente, sx + x / kP, sy + y / kP, w / kP, h / kP, w, h)), q: q.map(p => [p[0] - x, p[1] - y]) };
+    }
   };
-  const chica = a(lc[0], 240), media = Vision.aGris(a(lc[1], 640)), plena = Vision.aGris(a(lc[2], 1600));
-  return { chica, media, plena, w: sw, h: sh };
 }
 const escalar = (q, k) => q.map(p => [p[0] * k, p[1] * k]);
 function detectar(m) {
@@ -132,7 +152,7 @@ async function prepararFormatos() {
 
 /* ---------- Cámara ---------- */
 const video = $("video"), capa = $("capa");
-let flujo, audio, activo = false, enBucle = false, luz = false, formaGuia = "v", capturando = false, dudaDesde = 0, ultimaMuestra = null;
+let flujo, audio, activo = false, enBucle = false, luz = false, formaGuia = "v", capturando = false, dudaDesde = 0, sinNumeroDesde = 0, lugar = null, ultimaMuestra = null;
 let candidato = "", iguales = 0, contado = "", vistoEn = 0, ultimoFormato = "";
 
 async function abrirCamara() {
@@ -142,7 +162,23 @@ async function abrirCamara() {
   await video.play();
   const pista = flujo.getVideoTracks()[0], cap = pista.getCapabilities?.() ?? {};
   if (cap.focusMode?.includes("continuous")) pista.applyConstraints({ advanced: [{ focusMode: "continuous" }] }).catch(() => {});
-  luz = false; $("btnLuz").setAttribute("aria-pressed", "false"); $("btnLuz").hidden = !cap.torch;
+  luz = false; $("btnLuz").setAttribute("aria-pressed", "false");
+  prepararZoom(pista);
+}
+// Muchos teléfonos no enfocan de muy cerca: con zoom se lee desde más lejos y nítido.
+function prepararZoom(pista, intento = 0) {
+  if (pista.readyState !== "live") return;
+  const z = pista.getCapabilities?.().zoom;
+  if (!z || z.max < 1.5) { if (intento < 3) setTimeout(() => prepararZoom(pista, intento + 1), 400); $("zooms").hidden = true; return; }
+  $("zooms").hidden = false;
+  $("zooms").replaceChildren(...[1, 1.5, 2, 3].filter(n => n >= z.min && n <= z.max).map(n => crear("button", { textContent: n + "×", onclick: () => ponerZoom(n) })));
+  ponerZoom(Math.min(bd.zoom ?? 1.5, z.max));
+}
+async function ponerZoom(n) {
+  try { await flujo.getVideoTracks()[0].applyConstraints({ advanced: [luz ? { zoom: n, torch: true } : { zoom: n }] }); }
+  catch { return avisar("No se pudo cambiar el zoom."); }
+  if (bd.zoom !== n) { bd.zoom = n; guardar(); }
+  for (const b of $("zooms").children) b.setAttribute("aria-pressed", parseFloat(b.textContent) === n);
 }
 function cerrarCamara() { flujo?.getTracks().forEach(t => t.stop()); flujo = null; }
 
@@ -179,9 +215,12 @@ const decir = (t, tipo = "falta") => poner($("estado"), t, tipo);
 
 async function leerCuadro() {
   const v = visible(), m = muestrear(video, v.x, v.y, v.w, v.h);
-  const guia = marcoGuia(m.w, m.h), figuras = detectar(m), figura = figuras[0], forzado = $("selFormato").value;
-  ultimaMuestra = { m, figura, guia };
+  const guia = marcoGuia(m.w, m.h), forzado = $("selFormato").value;
+  let figuras; // buscar bordes cuesta: solo si hace falta
+  const bordes = () => figuras ??= detectar(m);
+  ultimaMuestra = { m, guia };
   if (capturando) {
+    const figura = bordes()[0];
     const bien = figura && forma(Vision.aspecto(figura)) === formaGuia;
     dibujar(m, guia, figura, null, bien ? COLOR.ok : COLOR.falta);
     chip("figura", bien ? "ok" : "falta");
@@ -191,11 +230,16 @@ async function leerCuadro() {
     return;
   }
   const todos = (album()?.formatos ?? []).filter(sirve), formatos = todos.filter(f => !forzado || f.id === forzado);
-  const kM = m.media.w / m.w, kP = m.plena.w / m.w;
-  const cands = [...figuras, guia].map(q => escalar(q, kM));
-  const intento = formatos.length ? Vision.reconocer(m.media, cands, formatos.map(f => ({ ...f, rasgos: rasgosDe.get(f.id) })).sort((a, b) => (b.id === ultimoFormato) - (a.id === ultimoFormato)), forzado ? .35 : PARECIDO_MIN) : null;
-  const r = intento?.aceptado ? intento : null, ahora = Date.now();
+  const kM = m.media.w / m.w, ahora = Date.now();
+  let r = lugar && ahora - lugar.t < 700 && formatos.some(f => f.id === lugar.formato.id) ? Vision.seguir(m.media, lugar) : null;
+  let intento = r;
+  if (!r && formatos.length) {
+    intento = Vision.reconocer(m.media, () => [...bordes(), guia].map(q => escalar(q, kM)), formatos.map(f => ({ ...f, rasgos: rasgosDe.get(f.id) })).sort((a, b) => (b.id === ultimoFormato) - (a.id === ultimoFormato)), forzado ? .35 : PARECIDO_MIN);
+    r = intento?.aceptado ? intento : null;
+  }
+  lugar = r && { q: r.q, formato: r.formato, t: ahora };
   if (!r) {
+    const figura = bordes()[0];
     // Un cuadro movido no es un error: se avisa en rojo solo si la duda se mantiene.
     if (!figura) dudaDesde = 0; else dudaDesde ||= ahora;
     const ajena = figura && ahora - dudaDesde > 900;
@@ -213,56 +257,82 @@ async function leerCuadro() {
   vistoEn = ahora; ultimoFormato = r.formato.id;
   if (forma(r.formato.aspecto) !== formaGuia) elegirForma(forma(r.formato.aspecto));
   const zona = zonaMovida(r), pintar = tipo => dibujar(m, guia, escalar(r.q, 1 / kM), zona, COLOR[tipo]);
-  const giro = ["", ", girada", ", de cabeza", ", girada"][r.giro], que = orientacion(r.formato.aspecto) + giro;
+  const giro = ["", ", girada", ", de cabeza", ", girada"][Vision.giro(r.q)], que = orientacion(r.formato.aspecto) + giro;
   fueraDeRango = "";
-  const a = Vision.aislar(m.plena, escalar(r.q, kP / kM), zona, r.formato.aspecto);
-  const codigo = a ? await leerCodigo(a, r.formato.tipo) : "";
+  const t = m.trozo(escalar(r.q, m.kP / kM), zona), a = Vision.aislar(t.img, t.q, zona, r.formato.aspecto);
+  let codigo = "", puntos = 0, nitidez = 1;
+  if (a && r.formato.tipo === "num") ({ codigo, puntos, nitidez } = leerRapido(a));
+  if (codigo || fueraDeRango) sinNumeroDesde = 0; else sinNumeroDesde ||= ahora;
+  const espera = sinNumeroDesde ? ahora - sinNumeroDesde : 0;
+  // El lector general es lento: solo para letras, o si el rápido no puede con una imagen nítida.
+  if (a && !codigo && !contado && worker && (r.formato.tipo === "alfa" || (espera > 1500 && nitidez > .5))) { fueraDeRango = ""; codigo = await leerCodigo(a, r.formato.tipo); puntos = .67; }
   if (!activo) return;
   if (!codigo) {
     iguales = 0;
     if (contado) return pintar("ok"); // ya se leyó; se espera a que la retiren
     pintar(fueraDeRango ? "error" : "falta"); chips("ok", "ok", fueraDeRango ? "error" : "falta");
-    return fueraDeRango ? decir(`Se leyó ${fueraDeRango}, pero el álbum llega hasta ${album().total}`, "error") : decir(`${que}. Falta leer el número: acércate y mantén firme`);
+    return fueraDeRango ? decir(`Se leyó ${fueraDeRango}, pero el álbum llega hasta ${album().total}`, "error") : decir(espera > 700 && nitidez < .5 ? "Número borroso. Aleja un poco el teléfono o cambia el zoom" : espera > 700 ? `${que}. No se ve bien el número: evita sombras o enciende el flash` : `${que}. Falta leer el número, mantén firme`);
   }
-  iguales = codigo === candidato ? iguales + 1 : 1;
+  iguales = codigo === candidato ? iguales + puntos : puntos;
   candidato = codigo;
-  if (iguales >= COINCIDENCIAS && codigo !== contado) { contado = codigo; aceptar(codigo, r.formato); }
+  if (iguales >= PUNTOS && codigo !== contado) { contado = codigo; aceptar(codigo); }
   const listo = codigo === contado;
   pintar(listo ? "ok" : "falta"); chips("ok", "ok", listo ? "ok" : "falta");
   decir(listo ? `${que}. Número ${codigo} leído. Retírala y pon la siguiente` : `${que}. Leyendo ${codigo}, mantén firme`, listo ? "ok" : "falta");
 }
 
-function aceptar(codigo, formato) {
-  const antes = cantidad(codigo), agregar = bd.modo === "agregar", b = $("btnAccion");
-  if (agregar) sumar(codigo, 1);
-  $("resultado").className = "glass tarjeta resultado " + (antes ? "repetida" : "nueva");
+/* ---------- Lista temporal ----------
+   Lo escaneado espera aquí hasta que la persona lo agrega a la biblioteca o lo limpia. */
+const contar = (n, r) => `${n} ${n === 1 ? "nueva" : "nuevas"}, ${r} ${r === 1 ? "repetida" : "repetidas"}`;
+const temporal = () => album() ? album().temporal ??= [] : [];
+function aceptar(codigo) {
+  const previas = cantidad(codigo) + temporal().filter(x => x.c === codigo).length;
+  temporal().unshift({ c: codigo, id: nuevoId() }); guardar();
+  $("resultado").className = "glass tarjeta resultado " + (previas ? "repetida" : "nueva");
   $("codigo").textContent = codigo;
-  $("veredicto").textContent = antes ? "Repetida" : "Nueva";
-  const tienes = n => n ? `Tienes ${n}` : "No la tienes";
-  $("detalle").textContent = agregar ? `Agregada. ${tienes(antes + 1)}` : tienes(antes);
-  b.hidden = false; b.disabled = false; b.textContent = agregar ? "Deshacer" : "Agregar";
-  const idAlbum = bd.activo;
-  b.onclick = () => {
-    if (bd.activo !== idAlbum) return;
-    sumar(codigo, agregar ? -1 : 1);
-    $("detalle").textContent = `${agregar ? "Deshecho" : "Agregada"}. ${tienes(cantidad(codigo))}`;
-    b.disabled = true;
-  };
-  navigator.vibrate?.(antes ? [50, 60, 50] : 80);
-  if (audio) (antes ? [420, 420] : [1100]).forEach((f, i) => {
+  $("veredicto").textContent = previas ? "Repetida" : "Nueva";
+  $("detalle").textContent = previas ? `Ya tenías ${previas}. En la lista` : "No la tenías. En la lista";
+  navigator.vibrate?.(previas ? [50, 60, 50] : 80);
+  if (audio) (previas ? [420, 420] : [1100]).forEach((f, i) => {
     const o = audio.createOscillator(), g = audio.createGain(), t = audio.currentTime + i * .14;
     o.frequency.value = f; g.gain.value = .12; o.connect(g).connect(audio.destination); o.start(t); o.stop(t + .09);
   });
+  pintarTemporal();
 }
+function pintarTemporal() {
+  const l = temporal(), vistos = {}, nueva = {};
+  for (const x of [...l].reverse()) { vistos[x.c] = (vistos[x.c] ?? cantidad(x.c)) + 1; nueva[x.id] = vistos[x.c] === 1; }
+  const n = l.filter(x => nueva[x.id]).length;
+  $("tTotal").textContent = l.length; $("tResumen").textContent = l.length ? contar(n, l.length - n) : "Lo que escanees aparecerá aquí";
+  $("tabla").hidden = $("tAcciones").hidden = !l.length;
+  $("tFilas").replaceChildren(...l.map((x, i) => {
+    const quitar = crear("button", { textContent: "✕", className: "redondo", ariaLabel: `Quitar ${x.c}` });
+    quitar.onclick = () => { album().temporal = l.filter(y => y !== x); guardar(); pintarTemporal(); };
+    return crear("tr", {}, crear("td", { textContent: l.length - i }), crear("td", {}, crear("b", { textContent: x.c })),
+      crear("td", { className: nueva[x.id] ? "t-ok" : "t-rep", textContent: nueva[x.id] ? "✓ Nueva" : "Repetida" }), crear("td", {}, quitar));
+  }));
+}
+$("tAgregar").onclick = () => {
+  const l = temporal(), inv = album().inventario;
+  let n = 0;
+  for (const { c } of l) { if (!inv[c]) n++; inv[c] = (inv[c] ?? 0) + 1; }
+  album().temporal = [];
+  if (!guardar()) return;
+  limpiarResultado(); pintar(); avisar(`Agregado a la biblioteca: ${contar(n, l.length - n)}`, "ok");
+};
+$("tLimpiar").onclick = () => {
+  if (!confirm(`¿Limpiar la lista de ${temporal().length} figuras escaneadas? No se agregarán a la biblioteca.`)) return;
+  album().temporal = []; guardar(); limpiarResultado(); pintarTemporal();
+};
 function limpiarResultado() {
   $("resultado").className = "glass tarjeta resultado"; $("codigo").textContent = "—"; $("veredicto").textContent = "Sin lecturas";
-  $("detalle").textContent = "El último número leído aparecerá aquí"; $("btnAccion").hidden = true; contado = candidato = ""; iguales = 0;
+  $("detalle").textContent = "El último número leído aparecerá aquí"; contado = candidato = ""; iguales = 0;
 }
 
 async function bucle() {
   if (enBucle) return;
   enBucle = true;
-  try { while (activo) { if (video.videoWidth) await leerCuadro(); await new Promise(r => setTimeout(r, 50)); } }
+  try { while (activo) { if (video.videoWidth) await leerCuadro(); await new Promise(r => setTimeout(r, 15)); } }
   catch (e) { console.error(e); pausar("La lectura se detuvo. Toca Reanudar para continuar.", "error"); }
   finally { enBucle = false; }
 }
@@ -286,7 +356,9 @@ $("btnIniciar").onclick = async () => {
     audio ??= AC ? new AC() : null; audio?.resume();
     navigator.storage?.persist?.();
     b.textContent = "Abriendo cámara…"; await abrirCamara();
-    b.textContent = "Cargando lector…"; await prepararOCR();
+    const soloNumeros = album().formatos.filter(sirve).every(f => f.tipo === "num");
+    if (soloNumeros) setTimeout(() => prepararOCR().catch(console.error), 4000); // de respaldo, sin esperar
+    else { b.textContent = "Cargando lector…"; await prepararOCR(); }
     $("inicio").hidden = true; $("barra").hidden = $("formas").hidden = false;
     await reanudar();
   } catch (e) { console.error(e); cerrarCamara(); $("error").textContent = mensajeError(e); decir("Falta activar la cámara"); }
@@ -306,8 +378,14 @@ $("btnConCamara").onclick = () => {
   if ($("inicio").hidden) reanudar(); else $("btnIniciar").click();
 };
 $("btnLuz").onclick = async () => {
-  try { await flujo.getVideoTracks()[0].applyConstraints({ advanced: [{ torch: !luz }] }); luz = !luz; $("btnLuz").setAttribute("aria-pressed", luz); }
-  catch { avisar("No se pudo cambiar la linterna."); }
+  const pista = flujo?.getVideoTracks()[0];
+  if (!pista) return avisar("Falta activar la cámara", "falta");
+  try {
+    await pista.applyConstraints({ advanced: [bd.zoom && !$("zooms").hidden ? { torch: !luz, zoom: bd.zoom } : { torch: !luz }] });
+    // Algunos navegadores aceptan la orden sin tener flash: se comprueba.
+    if (!luz && !pista.getCapabilities?.().torch && !pista.getSettings?.().torch) throw 0;
+    luz = !luz; $("btnLuz").setAttribute("aria-pressed", luz);
+  } catch { avisar("Este navegador o cámara no permite encender el flash. En Android, prueba con Chrome."); }
 };
 let volver = false;
 document.addEventListener("visibilitychange", () => {
@@ -416,11 +494,11 @@ async function analizar() {
   const tipo = $("fTipo").value; fueraDeRango = "";
   let codigo = "", a = null;
   try {
-    await prepararOCR();
     const qp = escalar(ed.qr, ed.m.plena.w / ed.m.w);
     if (!z.circulo) { const c = Vision.circuloDeZona(ed.m.plena, qp, z, ed.asp); if (c) { Object.assign(z, c, { circulo: true }); pintarEditor(); } }
     a = Vision.aislar(ed.m.plena, qp, z, ed.asp);
-    if (a) codigo = await leerCodigo(a, tipo);
+    if (a && tipo === "num") codigo = leerRapido(a).codigo;
+    if (a && !codigo && !fueraDeRango) { await prepararOCR(); codigo = await leerCodigo(a, tipo); }
   } catch (e) { console.error(e); return poner(sal, mensajeError(e), "error"); }
   if (ed !== actual || ed.zona !== z) return;
   const cx = z.x + z.w / 2, cy = z.y + z.h / 2, tercio = (v, n) => n[v < .36 ? 0 : v > .64 ? 2 : 1];
@@ -466,9 +544,10 @@ $("ePaso2").onsubmit = e => {
 };
 $("btnRegistrar").onclick = $("btnCapturar").onclick = () => {
   if (!ultimaMuestra) return avisar("Falta activar la cámara", "falta");
-  const { m, figura, guia } = ultimaMuestra, foto = document.createElement("canvas");
-  foto.width = lc[2].canvas.width; foto.height = lc[2].canvas.height; foto.getContext("2d").drawImage(lc[2].canvas, 0, 0);
-  abrirEditor(foto, escalar(figura ?? guia, foto.width / m.w), !!figura);
+  const { m, guia } = ultimaMuestra, v = visible(), k = Math.min(1, 1600 / Math.max(v.w, v.h)), foto = document.createElement("canvas");
+  foto.width = Math.round(v.w * k); foto.height = Math.round(v.h * k); foto.getContext("2d").drawImage(video, v.x, v.y, v.w, v.h, 0, 0, foto.width, foto.height);
+  const figura = detectar(muestrear(foto, 0, 0, foto.width, foto.height))[0];
+  abrirEditor(foto, figura ?? escalar(guia, foto.width / m.w), !!figura);
 };
 $("btnSubir").onclick = () => album() ? $("archivoMuestra").click() : editarAlbum(null);
 $("archivoMuestra").onchange = async e => {
@@ -509,7 +588,6 @@ $("aBorrar").onclick = () => {
 $("btnNuevoAlbum").onclick = () => editarAlbum(null);
 $("btnAlbum").onclick = () => editarAlbum(album());
 $("selAlbum").onchange = e => { if (e.target.value === "nuevo") { pintar(); return editarAlbum(null); } bd.activo = e.target.value; guardar(); limpiarResultado(); pintar(); };
-$("modo").onchange = e => { bd.modo = e.target.value; guardar(); };
 
 /* ---------- Vistas ---------- */
 const orden = (a, b) => a.localeCompare(b, "es", { numeric: true });
@@ -541,7 +619,7 @@ function pintarInventario() {
 function pintar() {
   const a = album();
   $("selAlbum").replaceChildren(...(bd.albumes.length ? bd.albumes.map(x => crear("option", { value: x.id, textContent: x.nombre, selected: x === a })).concat(crear("option", { value: "nuevo", textContent: "+ Nuevo álbum" })) : [crear("option", { textContent: "Sin álbumes" })]));
-  $("btnAlbum").hidden = !a; $("btnNuevoAlbum").hidden = !!a; $("modo").value = bd.modo;
+  $("btnAlbum").hidden = !a; $("btnNuevoAlbum").hidden = !!a;
   $("selFormato").replaceChildren(crear("option", { value: "", textContent: "Automático" }), ...(a?.formatos ?? []).filter(sirve).map(f => crear("option", { value: f.id, textContent: f.nombre })));
   $("listaFormatos").replaceChildren(...(a?.formatos ?? []).map(f => {
     const quitar = crear("button", { textContent: "Quitar" });
@@ -558,7 +636,7 @@ function pintar() {
     estado("Falta activar la cámara", false));
   const p = a && plantillaDe(a.nombre);
   $("btnRestaurar").hidden = !p || p.formatos.every(f => a.formatos.some(x => x.id === f.id));
-  pintarInventario();
+  pintarInventario(); pintarTemporal();
 }
 $("btnRestaurar").onclick = () => { incluirPlantilla(album(), true); guardar(); pintar(); };
 $("btnAyuda").onclick = () => Tutorial.abrir();

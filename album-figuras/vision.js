@@ -172,7 +172,7 @@ const Vision = (() => {
 
   // Elige el formato: primero por los rasgos del impreso y, si no alcanzan, por los bordes.
   // Toda hipótesis se confirma comparando el diseño completo. Devuelve el mejor intento, aceptado o no.
-  function reconocer(img, candidatos, formatos, minimo) {
+  function reconocer(img, buscarBordes, formatos, minimo) {
     let mejor = null;
     const probar = (q, f, n) => {
       const p = parecido(f.firma, firma(img, q, f.aspecto), f.aspecto, f.zona), ventaja = Math.min(.2, n * .006);
@@ -183,17 +183,24 @@ const Vision = (() => {
       if (!f.rasgos) continue;
       const u = ubicar(f.rasgos, cuadro ??= rasgos(img, NIVELES_CUADRO));
       if (u) for (const { q, n } of u.quads) probar(q, f, n);
-      if (mejor && mejor.rasgos >= 25 && mejor.s > .9) break; // seguro: no hace falta mirar los demás
+      if (mejor && mejor.rasgos >= 25 && mejor.s > .78) break; // seguro: no hace falta mirar los demás
     }
     // Con muchos rasgos el parecido puede ser menor: hay dedos, brillos o textos distintos.
     const exigencia = m => m.rasgos >= 25 ? minimo - .2 : m.rasgos >= 12 ? minimo - .1 : minimo;
-    if (!mejor || mejor.s < exigencia(mejor)) for (const q0 of candidatos) for (let r = 0; r < 4; r++) {
+    if (!mejor || mejor.s < exigencia(mejor)) for (const q0 of buscarBordes()) for (let r = 0; r < 4; r++) {
       const q = girar(q0, r), asp = aspecto(q);
       for (const f of formatos) if (Math.abs(Math.log(asp / f.aspecto)) < .22) probar(q, f, 0);
     }
     if (!mejor) return null;
-    const [a, b] = mejor.q, giro = (Math.round(Math.atan2(b[1] - a[1], b[0] - a[0]) / (Math.PI / 2)) + 4) % 4;
-    return { ...mejor, giro, aceptado: mejor.s >= exigencia(mejor) };
+    return { ...mejor, aceptado: mejor.s >= exigencia(mejor) };
+  }
+
+  // Entre un cuadro y el siguiente la figura casi no se mueve: basta comprobar el último lugar.
+  function seguir(img, { q, formato: f }) {
+    let p = parecido(f.firma, firma(img, q, f.aspecto), f.aspecto, f.zona);
+    if (p.s < .7) return null;
+    if (p.dx || p.dy) { const m = mapa(q); q = [[0, 0], [1, 0], [1, 1], [0, 1]].map(([u, v]) => m(u + p.dx, v + p.dy)); p = { ...p, dx: 0, dy: 0 }; }
+    return { ...p, q, formato: f };
   }
 
   /* ---------- Rasgos del impreso (tipo ORB) ----------
@@ -370,17 +377,17 @@ const Vision = (() => {
   const ANG = Array.from({ length: 36 }, (_, i) => [Math.cos(i * Math.PI / 18), Math.sin(i * Math.PI / 18)]);
   function buscarCirculo(img, cx, cy, corr, r0, r1) {
     const { d, w, h } = suavizar(img, 2), en = (x, y) => d[(y + .5 | 0) * w + (x + .5 | 0)];
-    const nota = (x, y, r) => {
+    const nota = (x, y, r, salto = 1) => {
       if (x - r < 4 || y - r < 4 || x + r > w - 5 || y + r > h - 5) return 0;
       let s = 0, mas = 0, men = 0;
-      for (const [c, e] of ANG) { const g = en(x + c * (r - 2.5), y + e * (r - 2.5)) - en(x + c * (r + 2.5), y + e * (r + 2.5)); s += Math.max(-60, Math.min(60, g)); if (g > 5) mas++; else if (g < -5) men++; }
-      return Math.abs(s) / 36 * (Math.max(mas, men) / 36) ** 2;
+      for (let i = 0; i < 36; i += salto) { const [c, e] = ANG[i]; const g = en(x + c * (r - 2.5), y + e * (r - 2.5)) - en(x + c * (r + 2.5), y + e * (r + 2.5)); s += Math.max(-60, Math.min(60, g)); if (g > 5) mas++; else if (g < -5) men++; }
+      return Math.abs(s) / 36 * salto * (Math.max(mas, men) / 36 * salto) ** 2;
     };
     let mejor = { n: 0 };
-    const ver = (x, y, r) => { const n = nota(x, y, r); if (n > mejor.n) mejor = { n, x, y, r }; };
-    for (let r = r0; r <= r1; r += 2) for (let y = cy - corr; y <= cy + corr; y += 3) for (let x = cx - corr; x <= cx + corr; x += 3) ver(x, y, r);
+    const ver = (x, y, r, t) => { const n = nota(x, y, r, t); if (n > mejor.n) mejor = { n, x, y, r }; };
+    for (let r = r0; r <= r1; r += 2) for (let y = cy - corr; y <= cy + corr; y += 3) for (let x = cx - corr; x <= cx + corr; x += 3) ver(x, y, r, 3);
     if (!mejor.n) return null;
-    const b = mejor;
+    const b = { ...mejor }; mejor.n = 0;
     for (let r = b.r - 2; r <= b.r + 2; r++) for (let y = b.y - 2; y <= b.y + 2; y++) for (let x = b.x - 2; x <= b.x + 2; x++) ver(x, y, r);
     return mejor.n > 7 ? mejor : null;
   }
@@ -404,7 +411,7 @@ const Vision = (() => {
     return pasar(pasar(m, 1), 0);
   }
 
-  // Aísla el número: devuelve imagen limpia (tinta negra, fondo blanco) o null.
+  // Aísla el número: ubica su caja y, a pedido, da una imagen limpia (tinta negra, fondo blanco). null si no hay número.
   function aislar(img, q, zona, asp) {
     let W, H, g, dentro, lejos, alto, mx = 0, my = 0;
     if (zona.circulo) {
@@ -428,7 +435,7 @@ const Vision = (() => {
     let osc = 0, so = 0, sc = 0;
     for (const v of usados) if (v <= t) { osc++; so += v; } else sc += v;
     const cl = usados.length - osc;
-    if (!osc || !cl || sc / cl - so / osc < 24) return null; // sin contraste
+    if (!osc || !cl || sc / cl - so / osc < 9) return null; // sin contraste
     const claro = osc > cl; // número claro sobre fondo oscuro
     const { et, lista } = componentes(g.d.map((v, i) => dentro(i) && (v <= t) !== claro ? 1 : 0), W, H);
     let quedan = [], marco = !!zona.circulo;
@@ -467,6 +474,7 @@ const Vision = (() => {
     const y0 = Math.min(...quedan.map(c => c.y0)), y1 = Math.max(...quedan.map(c => c.y1)), hn = y1 - y0 + 1;
     const x0 = Math.min(...quedan.map(c => c.x0)), x1 = Math.max(...quedan.map(c => c.x1));
     if (hn < 14) return null;
+    const limpiar = () => {
     const ids = new Set(quedan.map(c => c.id)), P = 30, w = x1 - x0 + 1 + 2 * P, h = hn + 2 * P;
     let m = new Uint8Array(w * h);
     for (let y = y0; y <= y1; y++) for (let x = x0; x <= x1; x++) if (ids.has(et[y * W + x])) m[(y - y0 + P) * w + x - x0 + P] = 1;
@@ -481,8 +489,75 @@ const Vision = (() => {
     const out = new ImageData(w, h);
     out.data.fill(255);
     for (let i = 0; i < m.length; i++) if (m[i]) out.data[i * 4] = out.data[i * 4 + 1] = out.data[i * 4 + 2] = 0;
-    return { imagen: out, claro, marco, piezas: grupos.filter(c => c.y1 - c.y0 > hn * .5).length };
+    return { imagen: out, piezas: grupos.filter(c => c.y1 - c.y0 > hn * .5).length };
+    };
+    return { claro, marco, g, W, H, caja: [x0, y0, x1 + 1, y1 + 1], usable: zona.circulo ? i => lejos(i) < .88 : dentro, limpiar };
   }
 
-  return { aGris, enderezar, buscarFiguras, aspecto, girar, firma, reconocer, aislar, circuloDeZona, guardarRasgos, leerRasgos, rasgosMuestra: img => rasgos(img, NIVELES_REF) };
+  /* ---------- Lector de dígitos ---------- */
+  const capas = RED_DIGITOS.map(({ f, c, k, w, b }) => ({ f, c, b, w: Float32Array.from(Int8Array.from(atob(w), x => x.charCodeAt(0)), v => v * k) }));
+  function clasificar(x) {
+    for (const [n, { f, c, b, w }] of capas.entries()) {
+      const y = Float32Array.from(b);
+      for (let i = 0; i < f; i++) { const v = x[i]; if (v) for (let j = 0, p = i * c; j < c; j++) y[j] += v * w[p + j]; }
+      if (n < capas.length - 1) for (let j = 0; j < c; j++) if (y[j] < 0) y[j] = 0;
+      x = y;
+    }
+    const m = Math.max(...x), e = x.map(v => Math.exp(v - m)), t = e.reduce((a, v) => a + v, 0);
+    return e.map(v => v / t);
+  }
+  // Lee el número aislado. Prueba distintos cortes entre dígitos y se queda con el más seguro.
+  function leerNumero({ g, W, H, caja: [x0, y0, x1, y1], claro, usable }) {
+    const d = suavizar({ d: g.d, w: W, h: H }).d, v = [], N = new Float32Array(W * H), h = y1 - y0, w = x1 - x0;
+    for (let i = 0; i < d.length; i += 3) if (usable(i)) v.push(claro ? 255 - d[i] : d[i]);
+    v.sort((a, b) => a - b);
+    const lo = v[v.length * .015 | 0], hi = v[v.length * .8 | 0], k = 1 / Math.max(1, hi - lo);
+    for (let i = 0; i < N.length; i++) N[i] = Math.max(0, Math.min(1.2, (hi - (claro ? 255 - d[i] : d[i])) * k));
+    if (w < h * .15 || w > h * 4.2) return { texto: "", conf: 0, nitidez: 0 };
+    // Nitidez: qué tan brusco es el paso de papel a tinta.
+    const saltos = [];
+    for (let y = y0; y < y1; y += 2) for (let x = Math.max(2, x0 - 4), i = y * W + x; x < Math.min(W - 3, x1 + 4); x++, i++) saltos.push(Math.abs(N[i + 2] - N[i - 2]));
+    saltos.sort((a, b) => b - a);
+    const nitidez = saltos[saltos.length * .04 | 0] ?? 0;
+    // Cortes posibles: valles de tinta por columna.
+    const col = new Float32Array(w + 1);
+    for (let x = 0; x <= w; x++) for (let y = y0; y < y1; y++) col[x] += N[y * W + Math.min(W - 1, x0 + x)];
+    let cortes = [];
+    for (let x = Math.round(h * .16); x < w - h * .16; x++) {
+      let min = true;
+      for (let u = -4; u <= 4 && min; u++) if (col[x + u] < col[x] || (u < 0 && col[x + u] === col[x])) min = false;
+      if (min) cortes.push(x);
+    }
+    for (const n of [2, 3]) if (w > h * .4 * n) for (let i = 1; i < n; i++) { const c = Math.round(w * i / n); if (!cortes.some(x => Math.abs(x - c) < h * .08)) cortes.push(c); }
+    cortes = [0, ...cortes.sort((a, b) => a - b), w];
+    const memo = new Map(), parche = (a, b) => {
+      const c = a * 1000 + b; if (memo.has(c)) return memo.get(c);
+      const X = new Float32Array(385), an = b - a;
+      for (let j = 0; j < 72; j++) { const y = Math.min(H - 1, y0 + (j + .5) / 72 * h | 0) * W, f = (j / 3 | 0) * 16; for (let i = 0; i < 48; i++) X[f + (i / 3 | 0)] += N[y + Math.min(W - 1, x0 + a + (i + .5) / 48 * an | 0)] / 9; }
+      X[384] = an / h;
+      const q = clasificar(X); let m = 0; for (let i = 1; i < 10; i++) if (q[i] > q[m]) m = i;
+      memo.set(c, { n: m, p: q[m] }); return memo.get(c);
+    };
+    let mejor = { texto: "", conf: 0 }, otro = 0;
+    const andar = (i, texto, conf) => {
+      if (conf < .2 || texto.length > 4) return;
+      if (i === cortes.length - 1) {
+        if (texto === mejor.texto) mejor.conf = Math.max(conf, mejor.conf);
+        else if (conf > mejor.conf) { otro = mejor.conf; mejor = { texto, conf }; } else otro = Math.max(otro, conf);
+        return;
+      }
+      for (let j = i + 1; j < cortes.length; j++) {
+        const an = cortes[j] - cortes[i];
+        if (an < h * .16) continue; if (an > h * 1.15) break;
+        const q = parche(cortes[i], cortes[j]); andar(j, texto + q.n, conf * q.p);
+      }
+    };
+    andar(0, "", 1);
+    return { texto: mejor.texto, conf: mejor.conf * (1 - otro * .5), nitidez };
+  }
+
+  const giro = ([a, b]) => (Math.round(Math.atan2(b[1] - a[1], b[0] - a[0]) / (Math.PI / 2)) + 4) % 4; // cuartos de vuelta
+  const punto = (q, u, v) => mapa(q)(u, v);
+
+  return { giro, punto, aGris, enderezar, buscarFiguras, aspecto, girar, firma, reconocer, seguir, aislar, leerNumero, circuloDeZona, guardarRasgos, leerRasgos, rasgosMuestra: img => rasgos(img, NIVELES_REF) };
 })();

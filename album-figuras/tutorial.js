@@ -5,7 +5,8 @@ const Tutorial = (() => {
   const chip = (x, t, clase) => `<g transform="translate(${x} 204)"><rect x="-40" y="-13" width="80" height="26" rx="13" fill="#1b2350" stroke="${FALTA}" stroke-width="1.5"/><g class="${clase}"><rect x="-40" y="-13" width="80" height="26" rx="13" fill="#14532d" stroke="${OK}" stroke-width="1.5"/></g><text y="5" text-anchor="middle" font-size="13" fill="#fff">${t}</text></g>`;
   const dedo = c => `<g class="${c}"><circle r="15" fill="#fff" opacity=".3"/><circle r="8" fill="#fff"/></g>`;
   const marco = (w, h, c, k = "") => `<path class="${k}" d="M${-w / 2} ${-h / 2 + 18}v-18h18M${w / 2 - 18} ${-h / 2}h18v18M${w / 2} ${h / 2 - 18}v18h-18M${-w / 2 + 18} ${h / 2}h-18v-18" fill="none" stroke="${c}" stroke-width="4" stroke-linecap="round" stroke-linejoin="round"/>`;
-  const svg = (css, cuerpo, d) => `<svg viewBox="0 0 320 230" role="img" aria-label="${d}"><style>
+  let desc = "";
+  const svg = (css, cuerpo) => `<svg viewBox="0 0 320 230" role="img" aria-label="${desc}"><style>
     #tEscena svg *{transform-box:view-box}
     ${css.replace(/@k (\w+)/g, "@keyframes $1").replace(/anim:(\w+)/g, "animation:$1 6s ease-in-out infinite")}
     @media (prefers-reduced-motion:reduce){#tEscena svg *{animation-play-state:paused!important;animation-delay:-4.2s!important}}
@@ -30,11 +31,11 @@ const Tutorial = (() => {
       d: "Un dedo ajusta una esquina y luego marca el número",
       e: () => svg(`.q{anim:q}.d{anim:d}.m{transform-origin:138px 88px;anim:m}.o{anim:o}.l{anim:l}@k q{0%,10%{d:path("M84 34L252 46L234 176L86 176z")}26%,100%{d:path("M86 34L234 34L234 176L86 176z")}}@k d{0%,10%{transform:translate(252px,46px)}26%{transform:translate(234px,34px)}38%{transform:translate(138px,86px)}56%{transform:translate(184px,126px)}64%{transform:translate(184px,126px);opacity:1}70%,100%{transform:translate(184px,126px);opacity:0}}@k m{0%,38%{transform:scale(0)}56%,64%{transform:scale(1);opacity:1}70%,100%{transform:scale(1);opacity:0}}@k o{0%,66%{opacity:0}74%,96%{opacity:1}100%{opacity:0}}@k l{0%,74%{opacity:0}80%,96%{opacity:1}100%{opacity:0}}`,
         `<g transform="translate(160 105)">${dorso(148, 142, 24)}</g><path class="q" d="M86 34L234 34L234 176L86 176z" fill="none" stroke="${FALTA}" stroke-width="3"/><rect class="m" x="138" y="86" width="46" height="40" fill="none" stroke="${FALTA}" stroke-width="3"/><circle class="o" cx="160" cy="105" r="22" fill="none" stroke="${OK}" stroke-width="4"/>${dedo("d")}<g class="l"><rect x="92" y="188" width="136" height="30" rx="15" fill="#14532d" stroke="${OK}"/><text x="160" y="208" text-anchor="middle" font-size="14" fill="#fff">✓ Se leyó: 24</text></g>`) },
-    { t: "Escanea", p: "Apunta y mantén el teléfono quieto un segundo. Cuando <b>Figura</b>, <b>Formato</b> y <b>Número</b> estén en verde, te dirá si es <b class='t-ok'>Nueva</b> o <b class='t-rep'>Repetida</b>. Retírala y pon la siguiente.",
+    { t: "Escanea", p: "Apunta sin acercarte demasiado. Cuando <b>Figura</b>, <b>Formato</b> y <b>Número</b> estén en verde, te dirá si es <b class='t-ok'>Nueva</b> o <b class='t-rep'>Repetida</b>. Al terminar, toca <b>Agregar a biblioteca</b>.",
       d: "La cámara recorre la figura y los tres indicadores pasan a verde",
       e: () => svg(`.s{anim:s}.k1{anim:k1}.k2{anim:k2}.k3{anim:k3}.n{transform-origin:236px 60px;anim:n}@k s{0%{transform:translateY(0)}25%{transform:translateY(140px)}50%{transform:translateY(0);opacity:1}56%,100%{opacity:0}}@k k1{0%,14%{opacity:0}18%,95%{opacity:1}100%{opacity:0}}@k k2{0%,30%{opacity:0}34%,95%{opacity:1}100%{opacity:0}}@k k3{0%,50%{opacity:0}54%,95%{opacity:1}100%{opacity:0}}@k n{0%,54%{transform:scale(0)}62%,95%{transform:scale(1)}100%{transform:scale(0)}}`,
         `<g transform="translate(130 98)">${dorso(112, 154, 24)}${marco(128, 170, FALTA)}${marco(128, 170, OK, "k3")}</g><rect class="s" x="70" y="24" width="120" height="4" rx="2" fill="#93c5fd"/>${chip(70, "Figura", "k1")}${chip(160, "Formato", "k2")}${chip(250, "Número", "k3")}<g class="n"><rect x="198" y="30" width="104" height="60" rx="14" fill="#14532d" stroke="${OK}" stroke-width="2"/><text x="250" y="58" text-anchor="middle" font-size="24" font-weight="700" fill="#fff">24</text><text x="250" y="78" text-anchor="middle" font-size="14" fill="${OK}">Nueva</text></g>`) },
-    { t: "Qué significa cada color", p: "<b class='t-falta'>Amarillo</b>: falta algo, sigue la indicación. <b class='t-error'>Rojo</b>: hay un error, como un formato no guardado. <b class='t-ok'>Verde</b>: correcto. En <b>Inventario</b> ves las que tienes y las que faltan.",
+    { t: "Qué significa cada color", p: "<b class='t-falta'>Amarillo</b>: falta algo, sigue la indicación. <b class='t-error'>Rojo</b>: hay un error, como un formato no guardado. <b class='t-ok'>Verde</b>: correcto. En <b>Biblioteca</b> ves las que tienes y las que faltan.",
       d: "Tres señales: amarillo falta, rojo error, verde correcto",
       e: () => svg(`.p{anim:p}.p2{animation-delay:.6s!important}.p3{animation-delay:1.2s!important}@k p{0%{opacity:.25;transform:translateX(-14px)}12%,88%{opacity:1;transform:none}100%{opacity:.25;transform:translateX(-14px)}}`,
         [[FALTA, "!", "Falta: acerca la figura", "#3d3410"], [ERR, "✕", "Error: formato no guardado", "#4a1a24"], [OK, "✓", "Correcto: número leído", "#14402a"]].map(([c, s, t, f], i) => `<g class="p p${i + 1}"><rect x="24" y="${24 + i * 64}" width="272" height="50" rx="16" fill="${f}" stroke="${c}" stroke-width="2"/><circle cx="52" cy="${49 + i * 64}" r="13" fill="${c}"/><text x="52" y="${54 + i * 64}" text-anchor="middle" font-size="15" font-weight="800" fill="#0a0f24">${s}</text><text x="76" y="${54 + i * 64}" font-size="15" fill="#fff">${t}</text></g>`).join("")) }
@@ -44,7 +45,7 @@ const Tutorial = (() => {
   let n = 0;
   function ver(i) {
     n = i; const p = pasos[i], fin = i === pasos.length - 1;
-    $("tEscena").innerHTML = p.e(); $("tEtapa").textContent = `Paso ${i + 1} de ${pasos.length}`;
+    $("tEscena").innerHTML = (desc = p.d, p.e()); $("tEtapa").textContent = `Paso ${i + 1} de ${pasos.length}`;
     $("tTitulo").textContent = p.t; $("tTexto").innerHTML = p.p;
     $("tAtras").textContent = i ? "Atrás" : "Saltar"; $("tSiguiente").textContent = fin ? "Empezar" : "Siguiente";
     $("tPuntos").replaceChildren(...pasos.map((_, j) => Object.assign(document.createElement("i"), { className: j === i ? "aqui" : "" })));
