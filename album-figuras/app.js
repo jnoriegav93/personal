@@ -688,4 +688,14 @@ $("archivoCopia").onchange = async e => {
 };
 pintar();
 prepararFormatos();
-if (!bd.visto) Tutorial.abrir();
+// Pantalla de inicio: dura poco y se puede saltar con un toque.
+{
+  const sp = $("splash");
+  let listo = false;
+  const salir = () => {
+    if (listo) return;
+    listo = true; sp.classList.add("fuera"); setTimeout(() => sp.remove(), 400);
+    if (!bd.visto) Tutorial.abrir();
+  };
+  sp.onclick = salir; setTimeout(salir, 2000);
+}
