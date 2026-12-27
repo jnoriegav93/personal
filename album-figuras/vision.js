@@ -81,7 +81,8 @@ const Vision = (() => {
 
   // Busca la figura como la mancha que se distingue del fondo. Prueba varios umbrales, porque una
   // esquina oscura puede confundirse con un fondo oscuro. ImageData pequeña → lista de esquinas, la mejor primero.
-  function buscarFiguras({ data, width: w, height: h }) {
+  // Con varias=true devuelve todas las figuras de la imagen, no las mejores hipótesis de una sola.
+  function buscarFiguras({ data, width: w, height: h }, varias) {
     const r = [], g = [], b = [];
     const borde = (x, y) => { const i = (y * w + x) * 4; r.push(data[i]); g.push(data[i + 1]); b.push(data[i + 2]); };
     for (let x = 0; x < w; x++) for (const y of [0, 1, 2, h - 3, h - 2, h - 1]) borde(x, y);
@@ -93,8 +94,9 @@ const Vision = (() => {
     const o = Math.max(14, Math.min(60, otsu(dif) * .8)), halladas = [];
     for (const t of [...new Set([o, 12, 20, 32].map(Math.round))]) {
     const { et, lista } = componentes(dif.map(v => v > t ? 1 : 0), w, h);
-    for (const c of lista.sort((a, b) => b.n - a.n).slice(0, 2)) {
-      if ((c.x0 < 2) + (c.y0 < 2) + (c.x1 > w - 3) + (c.y1 > h - 3) > 1) continue; // puede rozar un solo lado de la imagen
+    for (const c of lista.sort((a, b) => b.n - a.n).slice(0, varias ? 14 : 2)) {
+      if (varias && c.n < w * h * .008) break;
+      if ((c.x0 < 2) + (c.y0 < 2) + (c.x1 > w - 3) + (c.y1 > h - 3) > (varias ? 0 : 1)) continue; // puede rozar un solo lado de la imagen
       const pts = [];
       for (let y = c.y0; y <= c.y1; y++) {
         let a = -1, z = -1;
@@ -116,11 +118,15 @@ const Vision = (() => {
       q = q.slice(k).concat(q.slice(0, k));
       const A = area(q), asp = aspecto(q);
       const lleno = area(hull) / A;
-      if (A > w * h * .06 && lleno > .85 && lleno < 1.12 && asp > .42 && asp < 2.4 && !halladas.some(f => f.q.every((p, i) => dist(p, q[i]) < 2)))
+      if (A > w * h * (varias ? .012 : .06) && (!varias || (A < w * h * .45 && lleno > .9)) && lleno > .85 && lleno < 1.12 && asp > .42 && asp < 2.4 && !halladas.some(f => f.q.every((p, i) => dist(p, q[i]) < 2)))
         halladas.push({ q, nota: Math.abs(1 - lleno) - .0000001 * A });
     }
     }
-    return halladas.sort((a, b) => a.nota - b.nota).slice(0, 3).map(f => f.q);
+    halladas.sort((a, b) => a.nota - b.nota);
+    if (!varias) return halladas.slice(0, 3).map(f => f.q);
+    const centro = q => [(q[0][0] + q[2][0]) / 2, (q[0][1] + q[2][1]) / 2], unicas = [];
+    for (const { q } of halladas) if (!unicas.some(o => dist(centro(o), centro(q)) < dist(q[0], q[2]) * .3)) unicas.push(q);
+    return unicas;
   }
 
   const aspecto = q => (dist(q[0], q[1]) + dist(q[3], q[2])) / (dist(q[0], q[3]) + dist(q[1], q[2]) || 1);

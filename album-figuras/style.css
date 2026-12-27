@@ -150,3 +150,13 @@ td{padding:4px 6px;border-top:1px solid var(--borde)}td:first-child{color:var(--
 nav button{padding:0 4px;font-size:.93rem}
 #mNumero{font-size:1.5rem;font-weight:700;height:56px}
 #catalogo button:disabled{opacity:1;background:none;border-color:transparent;padding:0 4px}
+
+.modo{margin:12px 0 0}.cuerpo .modo button{background:rgba(255,255,255,.08)}.cuerpo .modo button[aria-pressed=true]{background:#fff}
+.acciones{display:grid;grid-template-columns:repeat(3,1fr);gap:8px;margin:12px 0}.acciones button{padding:0 4px;font-size:.93rem}
+#hayVersion button{margin-left:auto}
+dialog .ancho{margin-top:10px}h3{font-size:1rem;margin:16px 0 6px}
+#qrMio{display:block;width:min(100%,340px);height:auto;margin:10px auto;border-radius:12px;image-rendering:pixelated}
+#kVideo{position:static;height:44dvh;border-radius:16px;background:#05081a}
+.fichas{display:flex;flex-wrap:wrap;gap:6px;max-height:26dvh;overflow:auto}.fichas p{margin:0}
+.fichas button{min-width:52px;padding:0 8px;font-variant-numeric:tabular-nums}.fichas button[aria-pressed=true]{background:#16a34a;border-color:var(--ok);color:#fff}
+#cTexto{font-size:.93rem}.campo input{width:96px}

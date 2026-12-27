@@ -1,0 +1,10 @@
+{
+  "name": "Álbum de figuras", "short_name": "Figuras", "lang": "es", "id": "./", "start_url": "./", "scope": "./",
+  "description": "Escanea tus figuras y lleva el inventario de tus álbumes.",
+  "display": "standalone", "orientation": "portrait", "background_color": "#070b1f", "theme_color": "#020617",
+  "icons": [
+    { "src": "icon.png", "sizes": "192x192", "type": "image/png" },
+    { "src": "icon-512.png", "sizes": "512x512", "type": "image/png" },
+    { "src": "icon-maskable.png", "sizes": "512x512", "type": "image/png", "purpose": "maskable" }
+  ]
+}

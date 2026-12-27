@@ -1,5 +1,12 @@
-const VERSION = "1227.16";
+const VERSION = "1227.164";
 const NOVEDADES = [
+  { v: "1227.164", cambios: [
+    "Instala la app en tu teléfono y úsala sin internet.",
+    "Varias a la vez: extiende las figuras en la mesa y léelas juntas.",
+    "Comparte tus faltantes y repetidas por WhatsApp.",
+    "Intercambio: compara tu álbum con el de otra persona por QR o enlace.",
+    "Estadísticas: avance por día y sobres estimados para terminar.",
+    "Envía tu copia de seguridad a Drive, correo u otra app." ] },
   { v: "1227.16", cambios: [
     "Pantalla de inicio con todos tus álbumes y su avance.",
     "Catálogo: agrega un álbum que la app ya conoce, o registra uno nuevo.",

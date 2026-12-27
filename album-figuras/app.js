@@ -120,6 +120,7 @@ function muestrear(fuente, sx, sy, sw, sh) {
   return {
     media, w: sw, h: sh, kP,
     get chica() { const { w, h } = media, k = Math.min(1, 240 / Math.max(w, h)); return chica ??= tomar(lc[0], lc[1].canvas, 0, 0, w, h, Math.round(w * k), Math.round(h * k)); },
+    get varias() { return tomar(lc[0], lc[1].canvas, 0, 0, media.w, media.h, Math.round(media.w * .7), Math.round(media.h * .7)); },
     get plena() { return plena ??= Vision.aGris(tomar(lc[2], fuente, sx, sy, sw, sh, Math.round(sw * kP), Math.round(sh * kP))); },
     trozo(q, z) {
       const m = Math.max(z.w, z.h) * .6, ps = [[z.x - m, z.y - m], [z.x + z.w + m, z.y - m], [z.x + z.w + m, z.y + z.h + m], [z.x - m, z.y + z.h + m]].map(([u, v]) => Vision.punto(q, u, v));
@@ -217,6 +218,7 @@ function dibujar(m, guia, q, zona, color) {
 const decir = (t, tipo = "falta") => poner($("estado"), t, tipo);
 
 async function leerCuadro() {
+  if (varias && !capturando) return leerVarias();
   const v = visible(), m = muestrear(video, v.x, v.y, v.w, v.h);
   const guia = marcoGuia(m.w, m.h), forzado = $("selFormato").value;
   let figuras; // buscar bordes cuesta: solo si hace falta
@@ -284,18 +286,25 @@ async function leerCuadro() {
   decir(listo ? `${que}. Número ${codigo} leído. Retírala y pon la siguiente` : `${que}. Leyendo ${codigo}, mantén firme`, listo ? "ok" : "falta");
 }
 
+// Historial por día, para las estadísticas.
+function anotar(n, r) {
+  const h = album().historial ??= {}, d = new Date().toLocaleDateString("sv"), x = h[d] ??= { n: 0, r: 0 };
+  x.n += n; x.r += r;
+}
+
 /* ---------- Lista temporal ----------
    Lo escaneado espera aquí hasta que la persona lo agrega a la biblioteca o lo limpia. */
 const contar = (n, r) => `${n} ${n === 1 ? "nueva" : "nuevas"}, ${r} ${r === 1 ? "repetida" : "repetidas"}`;
 const temporal = () => album() ? album().temporal ??= [] : [];
 const enLista = c => temporal().filter(x => x.c === c).reduce((s, x) => s + (x.n ?? 1), 0);
-function aceptar(codigo, n = 1) {
+function aceptar(codigo, n = 1, callado = false) {
   const previas = cantidad(codigo) + enLista(codigo);
   temporal().unshift({ c: codigo, n, id: nuevoId() }); guardar();
   $("resultado").className = "glass tarjeta resultado " + (previas ? "repetida" : "nueva");
   $("codigo").textContent = codigo;
   $("veredicto").textContent = (previas ? "Repetida" : "Nueva") + (n > 1 ? ` ×${n}` : "");
   $("detalle").textContent = previas ? `Ya tenías ${previas}. En la lista` : "No la tenías. En la lista";
+  if (callado) return;
   navigator.vibrate?.(previas ? [50, 60, 50] : 80);
   if (audio) (previas ? [420, 420] : [1100]).forEach((f, i) => {
     const o = audio.createOscillator(), g = audio.createGain(), t = audio.currentTime + i * .14;
@@ -323,7 +332,7 @@ function pintarTemporal() {
 $("tAgregar").onclick = () => {
   const l = temporal(), inv = album().inventario, { n, r } = resumir(l);
   for (const x of l) inv[x.c] = (inv[x.c] ?? 0) + (x.n ?? 1);
-  album().temporal = [];
+  album().temporal = []; anotar(n, r);
   if (!guardar()) return;
   limpiarResultado(); pintar(); avisar(`Agregado a la biblioteca: ${contar(n, r)}`, "ok");
 };
@@ -366,7 +375,7 @@ $("btnIniciar").onclick = async () => {
     const soloNumeros = album().formatos.filter(sirve).every(f => f.tipo === "num");
     if (soloNumeros) setTimeout(() => prepararOCR().catch(console.error), 4000); // de respaldo, sin esperar
     else { b.textContent = "Cargando lector…"; await prepararOCR(); }
-    $("inicio").hidden = true; $("barra").hidden = $("formas").hidden = false;
+    $("inicio").hidden = true; $("barra").hidden = false; $("formas").hidden = varias && !capturando;
     await reanudar();
   } catch (e) { console.error(e); cerrarCamara(); $("error").textContent = mensajeError(e); decir("Falta activar la cámara"); }
   finally { b.disabled = false; b.textContent = "Activar cámara"; }
@@ -376,8 +385,8 @@ function elegirForma(f) { formaGuia = f; document.querySelectorAll("#formas butt
 document.querySelectorAll("#formas button").forEach(b => b.onclick = () => elegirForma(b.dataset.f));
 
 // Modo captura: la cámara solo encuadra, para guardar un formato nuevo.
-function entrarCaptura() { capturando = true; $("captura").hidden = $("btnCapturar").hidden = $("btnSalirCaptura").hidden = false; $("btnPausa").hidden = $("btnRegistrar").hidden = true; $("lectura").hidden = $("chips").hidden = true; }
-function salirCaptura() { capturando = false; $("captura").hidden = $("btnCapturar").hidden = $("btnSalirCaptura").hidden = true; $("btnPausa").hidden = false; $("lectura").hidden = $("chips").hidden = false; }
+function entrarCaptura() { capturando = true; $("captura").hidden = $("btnCapturar").hidden = $("btnSalirCaptura").hidden = false; $("btnPausa").hidden = $("btnRegistrar").hidden = true; $("lectura").hidden = $("chips").hidden = $("modoLectura").hidden = $("btnVarias").hidden = true; $("formas").hidden = $("barra").hidden; }
+function salirCaptura() { capturando = false; $("captura").hidden = $("btnCapturar").hidden = $("btnSalirCaptura").hidden = true; $("btnPausa").hidden = false; $("lectura").hidden = $("modoLectura").hidden = false; $("chips").hidden = varias; $("btnVarias").hidden = !varias; $("formas").hidden = varias || $("barra").hidden; }
 $("btnSalirCaptura").onclick = salirCaptura;
 $("btnConCamara").onclick = () => {
   if (!album()) return editarAlbum(null);
@@ -818,6 +827,7 @@ $("archivoCopia").onchange = async e => {
     bd = { version: 1, modo: "agregar", ...n }; rasgosDe.clear(); guardar(); limpiarResultado(); pintar(); prepararFormatos();
   } catch { avisar("Ese archivo no es una copia válida."); }
 };
+function arrancar() {
 pintar();
 prepararFormatos();
 // Pantalla de inicio: dura poco y se puede saltar con un toque.
@@ -827,7 +837,8 @@ prepararFormatos();
   const salir = () => {
     if (listo) return;
     listo = true; sp.classList.add("fuera"); setTimeout(() => sp.remove(), 400);
-    if (!bd.visto) Tutorial.abrir();
+    if (location.hash.startsWith("#cambio=")) abrirEnlace(); else if (!bd.visto) Tutorial.abrir();
   };
   sp.onclick = salir; setTimeout(salir, 2000);
+}
 }
