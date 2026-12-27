@@ -767,29 +767,66 @@ $("btnNovedades").onclick = () => {
 $("nCerrar").onclick = () => $("dNovedades").close();
 
 /* ---------- Agregar a mano ---------- */
-let mCant = 1;
+let mCant = 1, mRango = false, mUltimo = null;
 const leerMano = () => { const v = $("mNumero").value.trim(); return v ? normalizar(v, /[a-z]/i.test(v) ? "alfa" : "num") : ""; };
-function mirarMano() {
-  const c = leerMano(), e = $("mEstado"), tengo = c && cantidad(c) + enLista(c);
-  if (!$("mNumero").value.trim()) poner(e, "Falta escribir el número", "falta");
-  else if (!c) poner(e, album().total ? `Número no válido: el álbum va del 1 al ${album().total}` : "Número no válido", "error");
-  else poner(e, tengo ? `Repetida: ya tienes ${tengo}` : "Nueva: no la tienes", "ok");
-  $("mCantidad").textContent = mCant; $("mMenos").disabled = mCant <= 1; $("mMas").disabled = mCant >= 99; $("mAgregar").disabled = !c;
+// Revisa lo escrito: { codigos } si se puede agregar, y el mensaje con su color.
+function revisarMano() {
+  const T = album().total, fuera = T ? `el álbum va del 1 al ${T}` : "escribe un número mayor que 0";
+  if (!mRango) {
+    const c = leerMano(), tengo = c && cantidad(c) + enLista(c);
+    if (!$("mNumero").value.trim()) return { t: "Falta escribir el número", e: "falta" };
+    if (!c) return { t: `Número no válido: ${fuera}`, e: "error" };
+    return { codigos: [c], t: tengo ? `Repetida: ya tienes ${tengo}` : "Nueva: no la tienes", e: "ok" };
+  }
+  const a = $("mDesde").value.trim(), b = $("mHasta").value.trim();
+  if (!a || !b) return { t: a ? "Falta escribir hasta qué número" : "Falta escribir desde qué número", e: "falta" };
+  const d = +normalizar(a, "num"), h = +normalizar(b, "num");
+  if (!d || !h) return { t: `Número no válido: ${fuera}`, e: "error" };
+  if (d > h) return { t: "El primer número debe ser menor que el último", e: "error" };
+  if (h - d >= 1000) return { t: "Agrega como máximo 1000 figuras por vez", e: "error" };
+  const codigos = Array.from({ length: h - d + 1 }, (_, i) => String(d + i)), nuevas = codigos.filter(c => !cantidad(c) && !enLista(c)).length;
+  return { codigos, t: `${codigos.length === 1 ? "1 figura" : `${codigos.length} figuras`}: ${contar(nuevas, codigos.length * mCant - nuevas)}`, e: "ok" };
 }
+function mirarMano() {
+  const r = revisarMano(), n = (r.codigos?.length ?? 0) * mCant;
+  poner($("mEstado"), r.t, r.e);
+  $("mCantidad").textContent = mCant; $("mMenos").disabled = mCant <= 1; $("mMas").disabled = mCant >= 99;
+  $("mAgregar").disabled = !r.codigos; $("mAgregar").textContent = n > 1 ? `Agregar ${n}` : "Agregar";
+  $("mDeshacer").hidden = !mUltimo;
+}
+function modoMano(rango) {
+  mRango = rango; mCant = 1;
+  document.querySelectorAll("#mModo button").forEach(b => b.setAttribute("aria-pressed", (b.dataset.m === "rango") === rango));
+  $("mUna").hidden = rango; $("mRango").hidden = !rango; $("mTextoCant").textContent = rango ? "Cantidad de cada una" : "Cantidad";
+  mirarMano(); $(rango ? "mDesde" : "mNumero").focus();
+}
+document.querySelectorAll("#mModo button").forEach(b => b.onclick = () => modoMano(b.dataset.m === "rango"));
 $("btnManual").onclick = () => {
   if (!album()) return editarAlbum(null);
   $("mNumero").inputMode = album().formatos.some(f => f.tipo === "alfa") ? "text" : "numeric";
-  $("mNumero").value = ""; mCant = 1; mirarMano(); $("dManual").showModal(); $("mNumero").focus();
+  $("mNumero").value = $("mDesde").value = $("mHasta").value = ""; mUltimo = null; $("dManual").showModal(); modoMano(mRango);
 };
-$("mNumero").oninput = mirarMano;
+$("mNumero").oninput = $("mDesde").oninput = $("mHasta").oninput = mirarMano;
 $("mMenos").onclick = () => { mCant--; mirarMano(); };
 $("mMas").onclick = () => { mCant++; mirarMano(); };
 $("mCerrar").onclick = () => $("dManual").close();
 $("fMano").onsubmit = e => {
   e.preventDefault();
-  const c = leerMano(); if (!c) return;
-  aceptar(c, mCant); avisar(`${c}${mCant > 1 ? ` ×${mCant}` : ""} en la lista. Puedes escribir otra`, "ok");
-  $("mNumero").value = ""; mCant = 1; mirarMano(); $("mNumero").focus();
+  const { codigos: l } = revisarMano(); if (!l) return;
+  const previo = temporal().length, x = mCant > 1 ? ` ×${mCant}` : "";
+  if (l.length === 1) aceptar(l[0], mCant);
+  else { // un rango se guarda de una sola vez
+    album().temporal = [...l.map(c => ({ c, n: mCant, id: nuevoId() })).reverse(), ...temporal()];
+    if (!guardar()) { album().temporal = temporal().slice(l.length); return; }
+    limpiarResultado(); pintarTemporal(); navigator.vibrate?.(80);
+  }
+  mUltimo = new Set(temporal().slice(0, temporal().length - previo).map(y => y.id));
+  avisar(`${l.length === 1 ? l[0] : `Del ${l[0]} al ${l.at(-1)}`}${x} en la lista`, "ok");
+  $("mNumero").value = $("mDesde").value = $("mHasta").value = ""; mCant = 1; mirarMano(); pintarKpis(); $(mRango ? "mDesde" : "mNumero").focus();
+};
+$("mDeshacer").onclick = () => {
+  album().temporal = temporal().filter(x => !mUltimo.has(x.id)); mUltimo = null;
+  guardar(); limpiarResultado(); pintarTemporal(); pintarKpis(); mirarMano(); avisar("Se quitó lo último que agregaste", "ok");
 };
 
 /* ---------- Voz (se activa por álbum) ---------- */

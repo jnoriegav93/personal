@@ -1,5 +1,8 @@
-const VERSION = "1227.17";
+const VERSION = "1227.18";
 const NOVEDADES = [
+  { v: "1227.18", cambios: [
+    "Agregar a mano: una figura individual o un rango completo, por ejemplo del 10 al 25.",
+    "Vista previa de cuántas son nuevas y repetidas, y botón Deshacer." ] },
   { v: "1227.17", cambios: [
     "Barra inferior nueva, animada y con iconos.",
     "Botón + para elegir cómo agregar: escanear, dictar o registrar a mano.",

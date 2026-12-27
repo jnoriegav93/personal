@@ -214,3 +214,5 @@ nav [data-v]:active svg{transform:scale(.85)}
 .kpis div{padding:10px;border-radius:16px;background:rgba(255,255,255,.07);border:1px solid var(--borde)}.kpis b{display:block;font-size:1.45rem;line-height:1.15;font-variant-numeric:tabular-nums}.kpis span{font-size:.82rem;color:var(--suave);line-height:1.2;display:block}
 .medidor{display:flex;align-items:center;gap:10px}.medidor .progreso{flex:1}.medidor b{font-size:.95rem;font-variant-numeric:tabular-nums}.progreso i{transition:width .7s ease-out}
 @media (prefers-reduced-motion:reduce){nav *,.hoja,.hoja *,.micro,.micro *,.notas *{animation:none!important;transition:none!important}}
+
+.rango{display:grid;grid-template-columns:1fr 1fr;gap:10px}.rango input{width:100%;font-size:1.5rem;font-weight:700;height:56px}
