@@ -1,7 +1,6 @@
 // Visión por computadora sin dependencias: localizar la figura, enderezarla,
 // comparar su diseño con los formatos registrados y aislar el número.
 const Vision = (() => {
-  const media = a => a.reduce((s, x) => s + x, 0) / a.length;
   const dist = (a, b) => Math.hypot(a[0] - b[0], a[1] - b[1]);
 
   function aGris({ data, width, height }) {
@@ -171,19 +170,180 @@ const Vision = (() => {
     return mejor;
   }
 
-  // Elige formato y giro. candidatos: esquinas posibles de la figura.
+  // Elige el formato: primero por los rasgos del impreso y, si no alcanzan, por los bordes.
+  // Toda hipótesis se confirma comparando el diseño completo. Devuelve el mejor intento, aceptado o no.
   function reconocer(img, candidatos, formatos, minimo) {
     let mejor = null;
-    for (const q0 of candidatos) for (let r = 0; r < 4; r++) {
+    const probar = (q, f, n) => {
+      const p = parecido(f.firma, firma(img, q, f.aspecto), f.aspecto, f.zona), ventaja = Math.min(.2, n * .006);
+      if (!mejor || p.s + ventaja > mejor.total) mejor = { ...p, total: p.s + ventaja, q, formato: f, rasgos: n };
+    };
+    let cuadro = null;
+    for (const f of formatos) {
+      if (!f.rasgos) continue;
+      const u = ubicar(f.rasgos, cuadro ??= rasgos(img, NIVELES_CUADRO));
+      if (u) for (const { q, n } of u.quads) probar(q, f, n);
+      if (mejor && mejor.rasgos >= 25 && mejor.s > .9) break; // seguro: no hace falta mirar los demás
+    }
+    // Con muchos rasgos el parecido puede ser menor: hay dedos, brillos o textos distintos.
+    const exigencia = m => m.rasgos >= 25 ? minimo - .2 : m.rasgos >= 12 ? minimo - .1 : minimo;
+    if (!mejor || mejor.s < exigencia(mejor)) for (const q0 of candidatos) for (let r = 0; r < 4; r++) {
       const q = girar(q0, r), asp = aspecto(q);
-      for (const f of formatos) {
-        if (Math.abs(Math.log(asp / f.aspecto)) > .22) continue;
-        const p = parecido(f.firma, firma(img, q, f.aspecto), f.aspecto, f.zona);
-        if (p.s >= minimo && (!mejor || p.s > mejor.s)) mejor = { ...p, q, giro: r, formato: f };
+      for (const f of formatos) if (Math.abs(Math.log(asp / f.aspecto)) < .22) probar(q, f, 0);
+    }
+    if (!mejor) return null;
+    const [a, b] = mejor.q, giro = (Math.round(Math.atan2(b[1] - a[1], b[0] - a[0]) / (Math.PI / 2)) + 4) % 4;
+    return { ...mejor, giro, aceptado: mejor.s >= exigencia(mejor) };
+  }
+
+  /* ---------- Rasgos del impreso (tipo ORB) ----------
+     Ubican la figura por su dibujo, aunque no se vean los bordes: en la mano, sobre
+     fondo claro o con objetos alrededor. */
+  const PARES = (() => { // 256 comparaciones pseudoaleatorias fijas
+    let e = 12345;
+    const azar = () => (e = (e * 1103515245 + 12345) & 0x7fffffff) / 0x7fffffff;
+    const g = () => Math.max(-12, Math.min(12, Math.sqrt(-2 * Math.log(azar() + 1e-9)) * Math.cos(6.2832 * azar()) * 6));
+    return Float32Array.from({ length: 1024 }, g);
+  })();
+  const CIRCULO = [[0, -3], [1, -3], [2, -2], [3, -1], [3, 0], [3, 1], [2, 2], [1, 3], [0, 3], [-1, 3], [-2, 2], [-3, 1], [-3, 0], [-3, -1], [-2, -2], [-1, -3]];
+
+  function reducir(img, k) {
+    if (k === 1) return img;
+    const w = Math.round(img.w * k), h = Math.round(img.h * k);
+    return enderezar(suavizar(img, k < .6 ? 2 : 1), [[0, 0], [img.w, 0], [img.w, img.h], [0, img.h]], w, h);
+  }
+  function suavizar({ d, w, h }, veces = 1) {
+    for (let v = 0; v < veces; v++) {
+      const t = new Uint16Array(w * h), o = new Uint8Array(d);
+      for (let y = 0; y < h; y++) for (let x = 1, i = y * w + 1; x < w - 1; x++, i++) t[i] = d[i - 1] + 2 * d[i] + d[i + 1];
+      for (let y = 1; y < h - 1; y++) for (let x = 1, i = y * w + 1; x < w - 1; x++, i++) o[i] = (t[i - w] + 2 * t[i] + t[i + w]) >> 4;
+      d = o;
+    }
+    return { d, w, h };
+  }
+  // img: gris. niveles: [[escala, máximo de puntos], …]. Posiciones devueltas en píxeles de img.
+  function rasgos(img, niveles) {
+    const xs = [], ys = [], angs = [], esc = [], desc = [];
+    for (const [k, max] of niveles) {
+      const im = reducir(img, k), { d, w, h } = im, B = 17, U = 14, puntos = [];
+      if (w < 2 * B + 8 || h < 2 * B + 8) continue;
+      const des = CIRCULO.map(([x, y]) => y * w + x), nota = new Float32Array(w * h);
+      for (let y = B; y < h - B; y++) for (let x = B, i = y * w + B; x < w - B; x++, i++) {
+        const c = d[i], a = c + U, b = c - U, n = d[i + des[0]], s = d[i + des[8]], e = d[i + des[4]], o = d[i + des[12]];
+        const mas = (n > a) + (s > a) + (e > a) + (o > a), men = (n < b) + (s < b) + (e < b) + (o < b);
+        if (mas < 2 && men < 2) continue;
+        let r = 0, q = 0, ok = false; // 9 seguidos más claros o más oscuros
+        for (let j = 0; j < 25; j++) {
+          const v = d[i + des[j & 15]];
+          r = v > a ? r + 1 : 0; q = v < b ? q + 1 : 0;
+          if (r > 8 || q > 8) { ok = true; break; }
+        }
+        if (!ok) continue;
+        let xx = 0, yy = 0, xy = 0;
+        for (let v = -3; v <= 3; v++) for (let u = -3, j = i + v * w - 3; u <= 3; u++, j++) {
+          const gx = d[j + 1] - d[j - 1], gy = d[j + w] - d[j - w]; xx += gx * gx; yy += gy * gy; xy += gx * gy;
+        }
+        nota[i] = (xx + yy) / 2 - Math.sqrt((xx - yy) ** 2 / 4 + xy * xy);
+        if (nota[i] > 400) puntos.push(i);
+      }
+      // Máximos locales, repartidos en una cuadrícula para cubrir toda la figura.
+      const celdas = new Map(), C = Math.max(24, Math.round(Math.sqrt(w * h / 100)));
+      for (const i of puntos) {
+        const v = nota[i];
+        if (v < nota[i - 1] || v <= nota[i + 1] || v < nota[i - w] || v <= nota[i + w] || v < nota[i - w - 1] || v <= nota[i + w + 1] || v < nota[i - w + 1] || v <= nota[i + w - 1]) continue;
+        const c = ((i / w / C) | 0) * 1000 + ((i % w) / C | 0);
+        celdas.has(c) ? celdas.get(c).push(i) : celdas.set(c, [i]);
+      }
+      const elegidos = [];
+      for (const l of celdas.values()) l.sort((a, b) => nota[b] - nota[a]);
+      for (let v = 0, hay = true; hay && elegidos.length < max; v++) {
+        hay = false;
+        for (const l of celdas.values()) if (v < l.length && elegidos.length < max) { elegidos.push(l[v]); hay = true; }
+      }
+      const b = suavizar(im, 2).d;
+      for (const i of elegidos) {
+        const x = i % w, y = (i / w) | 0;
+        let m10 = 0, m01 = 0;
+        for (let v = -12; v <= 12; v++) { const l = Math.sqrt(150 - v * v) | 0; for (let u = -l; u <= l; u++) { const g = b[i + v * w + u]; m10 += u * g; m01 += v * g; } }
+        const an = Math.atan2(m01, m10), co = Math.cos(an), se = Math.sin(an);
+        for (let p = 0, q = 0; p < 8; p++) {
+          let bits = 0;
+          for (let j = 0; j < 32; j++, q += 4) {
+            const a = b[i + Math.round(PARES[q] * se + PARES[q + 1] * co) * w + Math.round(PARES[q] * co - PARES[q + 1] * se)];
+            const c = b[i + Math.round(PARES[q + 2] * se + PARES[q + 3] * co) * w + Math.round(PARES[q + 2] * co - PARES[q + 3] * se)];
+            bits = bits << 1 | (a < c);
+          }
+          desc.push(bits);
+        }
+        xs.push((x + .5) / k); ys.push((y + .5) / k); angs.push(an); esc.push(k);
       }
     }
-    return mejor;
+    return { n: xs.length, xs, ys, angs, esc, desc: Int32Array.from(desc), w: img.w, h: img.h };
   }
+  const bits = v => { v -= v >>> 1 & 0x55555555; v = (v & 0x33333333) + (v >>> 2 & 0x33333333); return (v + (v >>> 4) & 0x0f0f0f0f) * 0x01010101 >>> 24; };
+
+  // Resuelve por mínimos cuadrados A·x = b (Gauss sobre las ecuaciones normales).
+  function resolver(filas, n) {
+    const M = Array.from({ length: n }, () => new Float64Array(n + 1));
+    for (const f of filas) for (let i = 0; i < n; i++) for (let j = 0; j <= n; j++) M[i][j] += f[i] * f[j];
+    for (let i = 0; i < n; i++) {
+      let p = i; for (let j = i + 1; j < n; j++) if (Math.abs(M[j][i]) > Math.abs(M[p][i])) p = j;
+      [M[i], M[p]] = [M[p], M[i]];
+      if (Math.abs(M[i][i]) < 1e-10) return null;
+      for (let j = 0; j < n; j++) if (j !== i) { const f = M[j][i] / M[i][i]; if (f) for (let k = i; k <= n; k++) M[j][k] -= f * M[i][k]; }
+    }
+    return M.map((f, i) => f[n] / f[i]);
+  }
+
+  // Busca la muestra ref dentro del cuadro. Devuelve hipótesis de esquinas y cuántos rasgos coinciden.
+  function ubicar(ref, cuadro) {
+    const pares = [];
+    for (let i = 0; i < cuadro.n; i++) {
+      let m = 81, s = 257, jm = -1;
+      for (let j = 0; j < ref.n; j++) {
+        let t = 0;
+        for (let p = 0, a = i * 8, b = j * 8; p < 8 && t < s; p++) t += bits(cuadro.desc[a + p] ^ ref.desc[b + p]);
+        if (t >= s) continue;
+        const mismo = jm >= 0 && Math.abs(ref.xs[j] - ref.xs[jm]) + Math.abs(ref.ys[j] - ref.ys[jm]) < 14;
+        if (t < m) { if (!mismo && jm >= 0) s = m; m = t; jm = j; } else if (!mismo) s = t;
+      }
+      if (jm >= 0 && m < s * .88) pares.push({ x: ref.xs[jm] / ref.w - .5, y: (ref.ys[jm] - ref.h / 2) / ref.w, X: cuadro.xs[i] / cuadro.w, Y: cuadro.ys[i] / cuadro.w, a: cuadro.angs[i] - ref.angs[jm], m });
+    }
+    if (pares.length < 8) return null;
+    pares.sort((a, b) => a.m - b.m); if (pares.length > 250) pares.length = 250;
+    const vuelta = a => Math.abs(Math.atan2(Math.sin(a), Math.cos(a)));
+    let mejor = [], semilla = 7;
+    const al = n => (semilla = (semilla * 16807) % 2147483647) % n, N = pares.length;
+    for (let it = 0; it < 1500; it++) { // semejanza a partir de dos pares coherentes
+      const p = pares[al(Math.min(N, 30 + it / 5 | 0))], q = pares[al(N)], dx = q.x - p.x, dy = q.y - p.y, dd = dx * dx + dy * dy;
+      if (dd < .02) continue;
+      const DX = q.X - p.X, DY = q.Y - p.Y, a = (dx * DX + dy * DY) / dd, b = (dx * DY - dy * DX) / dd, k = Math.hypot(a, b), an = Math.atan2(b, a);
+      if (k < .2 || k > 1.6 || vuelta(an - p.a) > .45 || vuelta(an - q.a) > .45) continue;
+      const tx = p.X - a * p.x + b * p.y, ty = p.Y - b * p.x - a * p.y, dentro = [], tol = (.035 * k) ** 2;
+      for (const o of pares) if ((a * o.x - b * o.y + tx - o.X) ** 2 + (b * o.x + a * o.y + ty - o.Y) ** 2 < tol && vuelta(an - o.a) < .6) dentro.push(o);
+      if (dentro.length > mejor.length) mejor = dentro;
+    }
+    const lugares = l => new Set(l.map(o => `${o.x * 25 | 0},${o.y * 25 | 0}`)).size;
+    if (mejor.length < 7 || lugares(mejor) < 6) return null;
+    const hh = ref.h / ref.w / 2, esquinas = [[-.5, -hh], [.5, -hh], [.5, hh], [-.5, hh]], quads = [];
+    const ajustar = (proy, tol) => {
+      let l = mejor, f = null;
+      for (let v = 0; v < 4; v++) {
+        const filas = l.flatMap(o => proy
+          ? [[o.x, o.y, 1, 0, 0, 0, -o.x * o.X, -o.y * o.X, o.X], [0, 0, 0, o.x, o.y, 1, -o.x * o.Y, -o.y * o.Y, o.Y]]
+          : [[o.x, o.y, 1, 0, 0, 0, o.X], [0, 0, 0, o.x, o.y, 1, o.Y]]);
+        const c = resolver(filas, proy ? 8 : 6); if (!c) return;
+        f = (x, y) => { const z = proy ? c[6] * x + c[7] * y + 1 : 1; return [(c[0] * x + c[1] * y + c[2]) / z, (c[3] * x + c[4] * y + c[5]) / z]; };
+        l = pares.filter(o => { const p = f(o.x, o.y); return Math.hypot(p[0] - o.X, p[1] - o.Y) < tol; });
+        if (l.length < (proy ? 12 : 6)) return;
+      }
+      const q = esquinas.map(e => f(...e).map(v => v * cuadro.w)), giros = q.map((p, i) => { const b = q[(i + 1) % 4], c = q[(i + 2) % 4]; return (b[0] - p[0]) * (c[1] - b[1]) - (b[1] - p[1]) * (c[0] - b[0]); });
+      if (giros.every(g => g > 0) && Math.abs(Math.log(aspecto(q) * ref.h / ref.w)) < .4) quads.push({ q, n: l.length });
+    };
+    ajustar(false, .02); ajustar(false, .01); ajustar(true, .01); ajustar(true, .006);
+    return quads.length ? { quads, n: mejor.length } : null;
+  }
+  const NIVELES_REF = [[1, 260], [.78, 220], [.6, 180], [.46, 140], [.36, 90]], NIVELES_CUADRO = [[1, 650], [.7, 250]];
 
   // Aísla el número: devuelve imagen limpia (tinta negra, fondo blanco) o null.
   function aislar(img, q, zona, asp) {
@@ -237,5 +397,5 @@ const Vision = (() => {
     return { imagen: out, claro, marco, piezas: quedan.length };
   }
 
-  return { aGris, enderezar, buscarFiguras, aspecto, girar, firma, reconocer, aislar, media };
+  return { aGris, enderezar, buscarFiguras, aspecto, girar, firma, reconocer, aislar, rasgosMuestra: img => rasgos(img, NIVELES_REF) };
 })();

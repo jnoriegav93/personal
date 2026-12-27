@@ -55,3 +55,4 @@ dialog .fila{margin-top:12px;flex-wrap:wrap}dialog .fila button{flex:1 1 auto}
 #dAlbum label{flex-direction:column;align-items:stretch;gap:4px}
 #editor{display:block;margin:auto;max-width:100%;touch-action:none;border-radius:6px}
 .logo{width:min(250px,70%);height:auto;margin-bottom:8px}
+li .aviso{color:var(--acento)}

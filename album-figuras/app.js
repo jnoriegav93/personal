@@ -76,7 +76,7 @@ function muestrear(fuente, sx, sy, sw, sh) {
     ctx.drawImage(fuente, sx, sy, sw, sh, 0, 0, ctx.canvas.width, ctx.canvas.height);
     return ctx.getImageData(0, 0, ctx.canvas.width, ctx.canvas.height);
   };
-  const chica = a(lc[0], 240), media = Vision.aGris(a(lc[1], 480)), plena = Vision.aGris(a(lc[2], 1600));
+  const chica = a(lc[0], 240), media = Vision.aGris(a(lc[1], 640)), plena = Vision.aGris(a(lc[2], 1600));
   return { chica, media, plena, w: sw, h: sh };
 }
 const escalar = (q, k) => q.map(p => [p[0] * k, p[1] * k]);
@@ -85,10 +85,24 @@ function detectar(m) {
 }
 const zonaMovida = r => ({ ...r.formato.zona, x: r.formato.zona.x + r.dx, y: r.formato.zona.y + r.dy });
 
+// Rasgos de cada formato, calculados desde su imagen de muestra.
+const rasgosDe = new Map();
+async function prepararFormatos() {
+  for (const f of bd.albumes.flatMap(a => a.formatos)) {
+    if (!f.muestra || rasgosDe.has(f.id)) continue;
+    try {
+      const im = new Image(); im.src = f.muestra; await im.decode();
+      const c = document.createElement("canvas"); c.width = im.width; c.height = im.height;
+      const x = c.getContext("2d"); x.drawImage(im, 0, 0);
+      rasgosDe.set(f.id, Vision.rasgosMuestra(Vision.aGris(x.getImageData(0, 0, c.width, c.height))));
+    } catch (e) { console.error("No se pudo preparar el formato", f.nombre, e); }
+  }
+}
+
 /* ---------- Cámara ---------- */
 const video = $("video"), capa = $("capa");
 let flujo, audio, activo = false, enBucle = false, luz = false, guiaVertical = true, ultimaMuestra = null;
-let candidato = "", iguales = 0, contado = "", vistoEn = 0;
+let candidato = "", iguales = 0, contado = "", vistoEn = 0, ultimoFormato = "";
 
 async function abrirCamara() {
   if (!navigator.mediaDevices?.getUserMedia) throw new Error("Este navegador no permite usar la cámara. Abre la página con HTTPS en Chrome o Safari.");
@@ -137,17 +151,19 @@ async function leerCuadro() {
   const formatos = (album()?.formatos ?? []).filter(f => !forzado || f.id === forzado);
   const kM = m.media.w / m.w, kP = m.plena.w / m.w;
   const cands = [...figuras, guia].map(q => escalar(q, kM));
-  const r = formatos.length ? Vision.reconocer(m.media, cands, formatos, forzado ? .3 : PARECIDO_MIN) : null;
-  $("btnRegistrar").hidden = !!r || (!figura && formatos.length > 0);
+  const intento = formatos.length ? Vision.reconocer(m.media, cands, formatos.map(f => ({ ...f, rasgos: rasgosDe.get(f.id) })).sort((a, b) => (b.id === ultimoFormato) - (a.id === ultimoFormato)), forzado ? .35 : PARECIDO_MIN) : null;
+  const r = intento?.aceptado ? intento : null;
+  $("btnRegistrar").hidden = !!r;
   if (!r) {
     dibujar(m, guia, figura, null, "#ffffff");
-    decir(figura ? `Figura ${orientacion(Vision.aspecto(figura)).toLowerCase()} con formato no registrado` :
-      formatos.length ? "Buscando una figura. Usa un fondo liso o alinéala con el marco" : "Este álbum aún no tiene formatos. Enfoca un reverso y regístralo");
+    const pista = intento && intento.s > .3 ? `. Lo más parecido: ${intento.formato.nombre} (${Math.round(intento.s * 100)} %)` : "";
+    decir(figura ? `Figura ${orientacion(Vision.aspecto(figura)).toLowerCase()} con formato no registrado${pista}` :
+      formatos.length ? `Buscando una figura. Acércala hasta llenar el marco${pista}` : "Este álbum aún no tiene formatos. Enfoca un reverso y regístralo");
     if (Date.now() - vistoEn > RETIRO_MS) contado = "";
     candidato = ""; iguales = 0;
     return;
   }
-  vistoEn = Date.now();
+  vistoEn = Date.now(); ultimoFormato = r.formato.id;
   const zona = zonaMovida(r);
   dibujar(m, guia, escalar(r.q, 1 / kM), zona, "#ffc83d");
   const giro = ["", ", girada 90°", ", de cabeza", ", girada 90°"][r.giro];
@@ -321,14 +337,17 @@ $("eVolver").onclick = () => paso(1);
 $("eGirar").onclick = () => { ed.giro = (ed.giro + 1) % 4; enderezarMuestra(); pintarEditor(); };
 $("ePaso2").onsubmit = e => {
   e.preventDefault();
-  const mini = document.createElement("canvas"), k = 200 / Math.max(ed.recta.width, ed.recta.height);
-  mini.width = ed.recta.width * k; mini.height = ed.recta.height * k; mini.getContext("2d").drawImage(ed.recta, 0, 0, mini.width, mini.height);
+  const muestra = document.createElement("canvas"), k = 480 / Math.max(ed.recta.width, ed.recta.height), z = ed.zona;
+  const w = muestra.width = Math.round(ed.recta.width * k), h = muestra.height = Math.round(ed.recta.height * k), mc = muestra.getContext("2d");
+  mc.imageSmoothingQuality = "high"; mc.drawImage(ed.recta, 0, 0, w, h);
+  const miniatura = muestra.toDataURL("image/jpeg", .8);
+  mc.fillStyle = "#808080"; mc.fillRect(z.x * w, z.y * h, z.w * w, z.h * h); // el número cambia: no debe contar como rasgo
   album().formatos.push({
     id: nuevoId(), nombre: $("fNombre").value.trim(), descripcion: $("fDescripcion").value.trim(), tipo: $("fTipo").value,
-    aspecto: ed.asp, zona: ed.zona, firma: Vision.firma(ed.m.media, escalar(ed.qr, ed.m.media.w / ed.m.w), ed.asp), miniatura: mini.toDataURL("image/jpeg", .7)
+    aspecto: ed.asp, zona: ed.zona, firma: Vision.firma(ed.m.media, escalar(ed.qr, ed.m.media.w / ed.m.w), ed.asp), miniatura, muestra: muestra.toDataURL("image/jpeg", .8)
   });
   if (!guardar()) { album().formatos.pop(); return; }
-  $("fNombre").value = ""; pintar(); cerrarEditor();
+  prepararFormatos(); $("fNombre").value = ""; pintar(); cerrarEditor();
 };
 $("btnRegistrar").onclick = () => {
   if (!ultimaMuestra) return;
@@ -405,7 +424,7 @@ function pintar() {
   $("listaFormatos").replaceChildren(...(a?.formatos ?? []).map(f => {
     const quitar = crear("button", { textContent: "Quitar" });
     quitar.onclick = () => { if (confirm(`¿Quitar el formato "${f.nombre}"? El inventario no cambia.`)) { a.formatos = a.formatos.filter(x => x !== f); guardar(); pintar(); } };
-    return crear("li", {}, crear("img", { src: f.miniatura, alt: "" }), crear("div", {}, crear("strong", { textContent: f.nombre }), crear("p", { textContent: f.descripcion })), quitar);
+    return crear("li", {}, crear("img", { src: f.miniatura, alt: "" }), crear("div", {}, crear("strong", { textContent: f.nombre }), crear("p", { textContent: f.descripcion }), ...(f.muestra ? [] : [crear("p", { className: "aviso", textContent: "Guardado con la versión anterior. Quítalo y regístralo de nuevo para que se reconozca mejor." })])), quitar);
   }));
   pintarInventario();
 }
@@ -442,7 +461,8 @@ $("archivoCopia").onchange = async e => {
     const bien = Array.isArray(n.albumes) && n.albumes.every(a => a.id && a.inventario && Array.isArray(a.formatos) && a.formatos.every(f => Array.isArray(f.firma) && f.zona && String(f.miniatura).startsWith("data:image/")));
     if (!bien) throw 0;
     if (!confirm(`La copia tiene ${n.albumes.length} álbum(es) y reemplazará todos los datos actuales. ¿Continuar?`)) return;
-    bd = { version: 1, modo: "agregar", ...n }; guardar(); limpiarResultado(); pintar();
+    bd = { version: 1, modo: "agregar", ...n }; rasgosDe.clear(); guardar(); limpiarResultado(); pintar(); prepararFormatos();
   } catch { alert("Ese archivo no es una copia válida."); }
 };
 pintar();
+prepararFormatos();
