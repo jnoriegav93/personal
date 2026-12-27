@@ -10,12 +10,26 @@ const $ = id => document.getElementById(id);
 const crear = (tag, props = {}, ...hijos) => { const e = Object.assign(document.createElement(tag), props); e.append(...hijos); return e; };
 const nuevoId = () => Date.now().toString(36) + Math.random().toString(36).slice(2, 6);
 
+// Mensajes con estado: "falta" (amarillo), "error" (rojo) u "ok" (verde).
+function poner(el, texto, tipo) {
+  if (el.textContent !== texto) el.textContent = texto;
+  if (el.dataset.t !== tipo) { el.dataset.t = tipo; el.classList.remove("falta", "error", "ok"); if (tipo) el.classList.add(tipo); }
+}
+let relojAviso;
+function avisar(texto, tipo = "error") {
+  const a = $("aviso"); (document.querySelector("dialog[open]") ?? document.body).append(a);
+  poner(a, texto, tipo); a.hidden = false;
+  clearTimeout(relojAviso); relojAviso = setTimeout(() => a.hidden = true, 4500);
+}
+const chip = (c, t) => { const e = document.querySelector(`#chips [data-c=${c}]`); if (e.className !== t) e.className = t; };
+const chips = (f, m, n) => { chip("figura", f); chip("formato", m); chip("numero", n); };
+
 /* ---------- Datos ---------- */
 let bd = { version: 1, albumes: [], activo: null, modo: "agregar" };
 try { bd = JSON.parse(localStorage.getItem(CLAVE)) ?? bd; } catch { /* primera vez */ }
 function guardar() {
   try { localStorage.setItem(CLAVE, JSON.stringify(bd)); return true; }
-  catch { alert("No se pudo guardar: el almacenamiento está lleno o bloqueado. Exporta una copia desde Inventario."); return false; }
+  catch { avisar("No se pudo guardar: el almacenamiento está lleno o bloqueado. Exporta una copia desde Inventario."); return false; }
 }
 const album = () => bd.albumes.find(a => a.id === bd.activo);
 const cantidad = c => album()?.inventario[c] ?? 0;
@@ -24,7 +38,20 @@ function sumar(codigo, n) {
   if (v) inv[codigo] = v; else delete inv[codigo];
   guardar(); pintarInventario();
 }
-const orientacion = asp => asp < 1 ? "Vertical" : "Horizontal";
+const forma = asp => asp > .9 && asp < 1.11 ? "c" : asp < 1 ? "v" : "h";
+const orientacion = asp => ({ v: "Vertical", h: "Horizontal", c: "Cuadrada" })[forma(asp)];
+const sirve = f => !!(f.muestra || f.plantilla); // los guardados con versiones viejas no tienen lo necesario
+
+// Formatos incluidos: se agregan una vez al álbum cuyo nombre coincide.
+const plantillaDe = nombre => PLANTILLAS.find(p => p.coincide.test(nombre));
+function incluirPlantilla(a, forzar) {
+  const p = plantillaDe(a.nombre);
+  if (!p || (a.plantilla === p.id && !forzar)) return false;
+  a.plantilla = p.id;
+  for (const { rasgos, ...f } of p.formatos) if (!a.formatos.some(x => x.id === f.id)) a.formatos.push({ ...f, plantilla: p.id });
+  return true;
+}
+if (bd.albumes.map(a => incluirPlantilla(a)).some(Boolean)) guardar();
 
 // Código leído → código válido del álbum, o "".
 function normalizar(texto, tipo) {
@@ -49,6 +76,7 @@ function prepararOCR() {
     worker = await Tesseract.createWorker("eng", 1);
   })().catch(e => { cargaOCR = null; throw e; });
 }
+let fueraDeRango = "";
 async function leerCodigo({ imagen, piezas }, tipo) {
   if (tipoOCR !== tipo) {
     await worker.setParameters({
@@ -63,7 +91,9 @@ async function leerCodigo({ imagen, piezas }, tipo) {
   if (data.confidence < CONFIANZA_MIN) return "";
   // Si hay más trazos que caracteres, el OCR se saltó alguno (999 → 99).
   if (data.text.replace(/\s/g, "").length < piezas) return "";
-  return normalizar(data.text, tipo);
+  const codigo = normalizar(data.text, tipo), n = data.text.replace(/\D/g, "");
+  if (!codigo && tipo === "num" && n) fueraDeRango = String(+n);
+  return codigo;
 }
 
 /* ---------- Imagen ---------- */
@@ -88,6 +118,7 @@ const zonaMovida = r => ({ ...r.formato.zona, x: r.formato.zona.x + r.dx, y: r.f
 // Rasgos de cada formato, calculados desde su imagen de muestra.
 const rasgosDe = new Map();
 async function prepararFormatos() {
+  for (const p of PLANTILLAS) for (const f of p.formatos) if (!rasgosDe.has(f.id)) rasgosDe.set(f.id, Vision.leerRasgos(f.rasgos));
   for (const f of bd.albumes.flatMap(a => a.formatos)) {
     if (!f.muestra || rasgosDe.has(f.id)) continue;
     try {
@@ -101,7 +132,7 @@ async function prepararFormatos() {
 
 /* ---------- Cámara ---------- */
 const video = $("video"), capa = $("capa");
-let flujo, audio, activo = false, enBucle = false, luz = false, guiaVertical = true, ultimaMuestra = null;
+let flujo, audio, activo = false, enBucle = false, luz = false, formaGuia = "v", capturando = false, dudaDesde = 0, ultimaMuestra = null;
 let candidato = "", iguales = 0, contado = "", vistoEn = 0, ultimoFormato = "";
 
 async function abrirCamara() {
@@ -122,65 +153,89 @@ function visible() {
   return { x: (video.videoWidth - w) / 2, y: (video.videoHeight - h) / 2, w, h };
 }
 function marcoGuia(w, h) {
-  const fs = album()?.formatos ?? [], f = fs.find(f => (f.aspecto < 1) === guiaVertical) ?? fs[0];
-  let asp = f?.aspecto ?? .72;
-  if ((asp < 1) !== guiaVertical) asp = 1 / asp;
-  const alto = Math.min(h * .72, w * .84 / asp), ancho = alto * asp, x = (w - ancho) / 2, y = (h * .9 - alto) / 2;
+  const f = (album()?.formatos ?? []).find(f => forma(f.aspecto) === formaGuia);
+  const asp = f?.aspecto ?? { v: .74, h: 1.35, c: 1 }[formaGuia];
+  const alto = Math.min(h * .72, w * .88 / asp), ancho = alto * asp, x = (w - ancho) / 2, y = (h - alto) / 2;
   return [[x, y], [x + ancho, y], [x + ancho, y + alto], [x, y + alto]];
 }
+const COLOR = { ok: "#4ade80", falta: "#facc15", error: "#fb8585" };
 function dibujar(m, guia, q, zona, color) {
   const k = 700 / Math.max(m.w, m.h), c = capa.getContext("2d");
   capa.width = m.w * k; capa.height = m.h * k;
-  const trazo = (p, col, guiones = []) => {
+  const trazo = (p, col, guiones = [], g = 5) => {
     c.beginPath(); p.forEach(([x, y], i) => c[i ? "lineTo" : "moveTo"](x * k, y * k)); c.closePath();
-    c.setLineDash(guiones); c.lineWidth = 4; c.strokeStyle = col; c.stroke();
+    c.setLineDash(guiones); c.lineJoin = "round"; c.lineWidth = g; c.strokeStyle = col; c.stroke();
   };
-  if (!q) return trazo(guia, "#ffffffb0", [14, 10]);
+  if (!q) return trazo(guia, color, [16, 11]);
   trazo(q, color);
   if (zona) {
     const l = (a, b, t) => [a[0] + (b[0] - a[0]) * t, a[1] + (b[1] - a[1]) * t], pt = (u, v) => l(l(q[0], q[1], u), l(q[3], q[2], u), v);
-    trazo([pt(zona.x, zona.y), pt(zona.x + zona.w, zona.y), pt(zona.x + zona.w, zona.y + zona.h), pt(zona.x, zona.y + zona.h)], color);
+    const { x, y, w, h } = zona, n = 28;
+    trazo(zona.circulo ? Array.from({ length: n }, (_, i) => pt(x + w / 2 * (1 + Math.cos(i / n * 6.2832)), y + h / 2 * (1 + Math.sin(i / n * 6.2832))))
+      : [pt(x, y), pt(x + w, y), pt(x + w, y + h), pt(x, y + h)], color, [], 4);
   }
 }
-const decir = t => { if ($("estado").textContent !== t) $("estado").textContent = t; };
+const decir = (t, tipo = "falta") => poner($("estado"), t, tipo);
 
 async function leerCuadro() {
   const v = visible(), m = muestrear(video, v.x, v.y, v.w, v.h);
   const guia = marcoGuia(m.w, m.h), figuras = detectar(m), figura = figuras[0], forzado = $("selFormato").value;
   ultimaMuestra = { m, figura, guia };
-  const formatos = (album()?.formatos ?? []).filter(f => !forzado || f.id === forzado);
+  if (capturando) {
+    const bien = figura && forma(Vision.aspecto(figura)) === formaGuia;
+    dibujar(m, guia, figura, null, bien ? COLOR.ok : COLOR.falta);
+    chip("figura", bien ? "ok" : "falta");
+    if (bien) decir(`Forma ${orientacion(Vision.aspecto(figura)).toLowerCase()} detectada. Ya puedes capturar`, "ok");
+    else if (figura) decir(`La figura se ve ${orientacion(Vision.aspecto(figura)).toLowerCase()}. Elige esa forma arriba`);
+    else decir("Falta encuadrar: alinea la figura con el marco amarillo");
+    return;
+  }
+  const todos = (album()?.formatos ?? []).filter(sirve), formatos = todos.filter(f => !forzado || f.id === forzado);
   const kM = m.media.w / m.w, kP = m.plena.w / m.w;
   const cands = [...figuras, guia].map(q => escalar(q, kM));
   const intento = formatos.length ? Vision.reconocer(m.media, cands, formatos.map(f => ({ ...f, rasgos: rasgosDe.get(f.id) })).sort((a, b) => (b.id === ultimoFormato) - (a.id === ultimoFormato)), forzado ? .35 : PARECIDO_MIN) : null;
-  const r = intento?.aceptado ? intento : null;
-  $("btnRegistrar").hidden = !!r;
+  const r = intento?.aceptado ? intento : null, ahora = Date.now();
   if (!r) {
-    dibujar(m, guia, figura, null, "#ffffff");
-    const pista = intento && intento.s > .3 ? `. Lo más parecido: ${intento.formato.nombre} (${Math.round(intento.s * 100)} %)` : "";
-    decir(figura ? `Figura ${orientacion(Vision.aspecto(figura)).toLowerCase()} con formato no registrado${pista}` :
-      formatos.length ? `Buscando una figura. Acércala hasta llenar el marco${pista}` : "Este álbum aún no tiene formatos. Enfoca un reverso y regístralo");
-    if (Date.now() - vistoEn > RETIRO_MS) contado = "";
+    // Un cuadro movido no es un error: se avisa en rojo solo si la duda se mantiene.
+    if (!figura) dudaDesde = 0; else dudaDesde ||= ahora;
+    const ajena = figura && ahora - dudaDesde > 900;
+    $("btnRegistrar").hidden = !ajena && formatos.length > 0;
+    dibujar(m, guia, figura, null, ajena ? COLOR.error : COLOR.falta);
+    chips(figura ? "ok" : "falta", ajena ? "error" : "falta", "falta");
+    if (!formatos.length) decir("Falta guardar un formato. Encuadra un reverso y toca Guardar este formato");
+    else if (ajena) decir(`Formato no guardado (figura ${orientacion(Vision.aspecto(figura)).toLowerCase()})${intento && intento.s > .3 ? `. Se parece ${Math.round(intento.s * 100)} % a "${intento.formato.nombre}"` : ""}`, "error");
+    else decir(figura ? "Figura encontrada. Falta reconocer el formato, mantén firme" : "Falta la figura: acércala hasta llenar el marco");
+    if (ahora - vistoEn > RETIRO_MS) contado = "";
     candidato = ""; iguales = 0;
     return;
   }
-  vistoEn = Date.now(); ultimoFormato = r.formato.id;
-  const zona = zonaMovida(r);
-  dibujar(m, guia, escalar(r.q, 1 / kM), zona, "#ffc83d");
-  const giro = ["", ", girada 90°", ", de cabeza", ", girada 90°"][r.giro];
+  dudaDesde = 0; $("btnRegistrar").hidden = true;
+  vistoEn = ahora; ultimoFormato = r.formato.id;
+  if (forma(r.formato.aspecto) !== formaGuia) elegirForma(forma(r.formato.aspecto));
+  const zona = zonaMovida(r), pintar = tipo => dibujar(m, guia, escalar(r.q, 1 / kM), zona, COLOR[tipo]);
+  const giro = ["", ", girada", ", de cabeza", ", girada"][r.giro], que = orientacion(r.formato.aspecto) + giro;
+  fueraDeRango = "";
   const a = Vision.aislar(m.plena, escalar(r.q, kP / kM), zona, r.formato.aspecto);
   const codigo = a ? await leerCodigo(a, r.formato.tipo) : "";
   if (!activo) return;
-  decir(`${orientacion(r.formato.aspecto)}${giro} · ${r.formato.nombre}${codigo ? "" : " · leyendo el número, mantén firme"}`);
-  if (!codigo) { iguales = 0; return; }
+  if (!codigo) {
+    iguales = 0;
+    if (contado) return pintar("ok"); // ya se leyó; se espera a que la retiren
+    pintar(fueraDeRango ? "error" : "falta"); chips("ok", "ok", fueraDeRango ? "error" : "falta");
+    return fueraDeRango ? decir(`Se leyó ${fueraDeRango}, pero el álbum llega hasta ${album().total}`, "error") : decir(`${que}. Falta leer el número: acércate y mantén firme`);
+  }
   iguales = codigo === candidato ? iguales + 1 : 1;
   candidato = codigo;
   if (iguales >= COINCIDENCIAS && codigo !== contado) { contado = codigo; aceptar(codigo, r.formato); }
+  const listo = codigo === contado;
+  pintar(listo ? "ok" : "falta"); chips("ok", "ok", listo ? "ok" : "falta");
+  decir(listo ? `${que}. Número ${codigo} leído. Retírala y pon la siguiente` : `${que}. Leyendo ${codigo}, mantén firme`, listo ? "ok" : "falta");
 }
 
 function aceptar(codigo, formato) {
   const antes = cantidad(codigo), agregar = bd.modo === "agregar", b = $("btnAccion");
   if (agregar) sumar(codigo, 1);
-  $("resultado").className = "resultado " + (antes ? "repetida" : "nueva");
+  $("resultado").className = "glass tarjeta resultado " + (antes ? "repetida" : "nueva");
   $("codigo").textContent = codigo;
   $("veredicto").textContent = antes ? "Repetida" : "Nueva";
   const tienes = n => n ? `Tienes ${n}` : "No la tienes";
@@ -200,20 +255,20 @@ function aceptar(codigo, formato) {
   });
 }
 function limpiarResultado() {
-  $("resultado").className = "resultado"; $("codigo").textContent = "—"; $("veredicto").textContent = "Sin lecturas";
-  $("detalle").textContent = ""; $("btnAccion").hidden = true; contado = candidato = ""; iguales = 0;
+  $("resultado").className = "glass tarjeta resultado"; $("codigo").textContent = "—"; $("veredicto").textContent = "Sin lecturas";
+  $("detalle").textContent = "El último número leído aparecerá aquí"; $("btnAccion").hidden = true; contado = candidato = ""; iguales = 0;
 }
 
 async function bucle() {
   if (enBucle) return;
   enBucle = true;
   try { while (activo) { if (video.videoWidth) await leerCuadro(); await new Promise(r => setTimeout(r, 50)); } }
-  catch (e) { console.error(e); pausar("La lectura se detuvo. Toca Reanudar para continuar."); }
+  catch (e) { console.error(e); pausar("La lectura se detuvo. Toca Reanudar para continuar.", "error"); }
   finally { enBucle = false; }
 }
-function pausar(t = "En pausa") { activo = false; video.pause(); $("btnPausa").textContent = "Reanudar"; decir(t); }
+function pausar(t = "En pausa. Toca Reanudar para seguir", tipo = "falta") { activo = false; video.pause(); $("btnPausa").textContent = "Reanudar"; decir(t, tipo); }
 async function reanudar() {
-  try { if (!flujo?.active) await abrirCamara(); else await video.play(); } catch (e) { return decir(mensajeError(e)); }
+  try { if (!flujo?.active) await abrirCamara(); else await video.play(); } catch (e) { return decir(mensajeError(e), "error"); }
   candidato = ""; iguales = 0; activo = true; $("btnPausa").textContent = "Pausar"; bucle();
 }
 const mensajeError = e => ({
@@ -224,6 +279,7 @@ const mensajeError = e => ({
 
 $("btnIniciar").onclick = async () => {
   if (!album()) return editarAlbum(null);
+  if (!album().formatos.some(sirve)) entrarCaptura();
   const b = $("btnIniciar"); b.disabled = true; $("error").textContent = "";
   try {
     const AC = window.AudioContext || window.webkitAudioContext;
@@ -231,16 +287,27 @@ $("btnIniciar").onclick = async () => {
     navigator.storage?.persist?.();
     b.textContent = "Abriendo cámara…"; await abrirCamara();
     b.textContent = "Cargando lector…"; await prepararOCR();
-    $("inicio").hidden = true; $("barra").hidden = false;
+    $("inicio").hidden = true; $("barra").hidden = $("formas").hidden = false;
     await reanudar();
-  } catch (e) { console.error(e); cerrarCamara(); $("error").textContent = mensajeError(e); }
+  } catch (e) { console.error(e); cerrarCamara(); $("error").textContent = mensajeError(e); decir("Falta activar la cámara"); }
   finally { b.disabled = false; b.textContent = "Activar cámara"; }
 };
 $("btnPausa").onclick = () => activo ? pausar() : reanudar();
-$("btnGuia").onclick = () => { guiaVertical = !guiaVertical; };
+function elegirForma(f) { formaGuia = f; document.querySelectorAll("#formas button").forEach(b => b.setAttribute("aria-pressed", b.dataset.f === f)); }
+document.querySelectorAll("#formas button").forEach(b => b.onclick = () => elegirForma(b.dataset.f));
+
+// Modo captura: la cámara solo encuadra, para guardar un formato nuevo.
+function entrarCaptura() { capturando = true; $("captura").hidden = $("btnCapturar").hidden = $("btnSalirCaptura").hidden = false; $("btnPausa").hidden = $("btnRegistrar").hidden = true; $("lectura").hidden = $("chips").hidden = true; }
+function salirCaptura() { capturando = false; $("captura").hidden = $("btnCapturar").hidden = $("btnSalirCaptura").hidden = true; $("btnPausa").hidden = false; $("lectura").hidden = $("chips").hidden = false; }
+$("btnSalirCaptura").onclick = salirCaptura;
+$("btnConCamara").onclick = () => {
+  if (!album()) return editarAlbum(null);
+  entrarCaptura(); irA("Escanear");
+  if ($("inicio").hidden) reanudar(); else $("btnIniciar").click();
+};
 $("btnLuz").onclick = async () => {
   try { await flujo.getVideoTracks()[0].applyConstraints({ advanced: [{ torch: !luz }] }); luz = !luz; $("btnLuz").setAttribute("aria-pressed", luz); }
-  catch { decir("No se pudo cambiar la linterna."); }
+  catch { avisar("No se pudo cambiar la linterna."); }
 };
 let volver = false;
 document.addEventListener("visibilitychange", () => {
@@ -252,42 +319,74 @@ const editor = $("editor"), ec = editor.getContext("2d");
 let ed = null; // { foto, q, paso, giro, zona, asp, analisis }
 let reanudarLuego = false;
 
-function abrirEditor(foto, q) {
+function abrirEditor(foto, q, auto) {
   reanudarLuego = activo; if (activo) pausar();
-  ed = { foto, q, giro: 0, zona: null };
-  $("fNombre").value = "";
+  ed = { foto, q, auto, giro: 0, zona: null, leido: null };
+  $("fNombre").value = $("fDescripcion").value = "";
   if (!$("dFormato").open) $("dFormato").showModal();
   paso(1);
 }
 function cerrarEditor() { $("dFormato").close(); }
 $("dFormato").addEventListener("close", () => { ed = null; if (reanudarLuego && !$("vEscanear").hidden) reanudar(); reanudarLuego = false; });
 
+const AYUDA = {
+  1: ["Arrastra los cuatro puntos hasta las esquinas del papel, no del dibujo.", "Si hay varias figuras apiladas, marca solo la de arriba.", "Si tu foto ya está recortada, toca <b>Usar toda la foto</b>."],
+  2: ["Si el número no se ve derecho, toca <b>Girar</b>.", "Con el dedo, arrastra un recuadro sobre el número.", "Si está dentro de un círculo, la app tomará todo el círculo."]
+};
 function paso(n) {
   ed.paso = n;
   $("ePaso1").hidden = n !== 1; $("ePaso2").hidden = n !== 2;
+  $("eEtapa").textContent = `Paso ${n} de 2`;
   $("eTitulo").textContent = n === 1 ? "Ajusta las esquinas" : "Marca el número";
-  $("eAyuda").textContent = n === 1 ? "Arrastra los cuatro puntos hasta las esquinas de la figura." : "Gira la figura hasta que se lea derecha. Luego arrastra un recuadro que cubra solo el número.";
-  if (n === 2) enderezarMuestra();
-  pintarEditor();
+  $("eAyuda").innerHTML = AYUDA[n].map(t => `<li>${t}</li>`).join("");
+  if (n === 2) enderezarMuestra(); else mirarEsquinas();
+  pintarEditor(); $("dFormato").scrollTop = 0;
+}
+// Comprueba que las cuatro esquinas formen una figura posible.
+function esquinasValidas() {
+  const q = ed.q, giros = q.map((p, i) => { const b = q[(i + 1) % 4], c = q[(i + 2) % 4]; return (b[0] - p[0]) * (c[1] - b[1]) - (b[1] - p[1]) * (c[0] - b[0]); });
+  const lado = Math.min(...q.map((p, i) => Math.hypot(p[0] - q[(i + 1) % 4][0], p[1] - q[(i + 1) % 4][1])));
+  return giros.every(g => g > 0) && lado > 60;
+}
+function mirarEsquinas() {
+  const bien = esquinasValidas();
+  $("eSeguir").disabled = !bien;
+  if (!bien) poner($("eLectura"), "Las esquinas se cruzan o están muy juntas. Sepáralas", "error");
+  else if (ed.auto) poner($("eLectura"), `Bordes encontrados: figura ${orientacion(Vision.aspecto(ed.q)).toLowerCase()}. Corrígelos si hace falta`, "ok");
+  else poner($("eLectura"), "Falta ajustar las esquinas a mano", "falta");
+}
+function revisar() { // lista de lo que falta para guardar
+  const z = !!ed.zona, leido = ed.leido, item = (t, c) => crear("li", { className: c, textContent: t });
+  $("eLista").replaceChildren(
+    item(`Forma: ${orientacion(ed.asp).toLowerCase()}`, "ok"),
+    item(z ? (ed.zona.circulo ? "Número marcado, con su círculo" : "Número marcado") : "Falta marcar el número", z ? "ok" : "falta"),
+    item(leido ? `Se leyó ${leido}` : z && leido === "" ? "No se pudo leer el número" : "Falta leer el número", leido ? "ok" : z && leido === "" ? "error" : "falta"));
+  $("eGuardar").disabled = !leido;
+  document.querySelectorAll("#eFormas button").forEach(b => b.setAttribute("aria-pressed", b.dataset.f === forma(ed.asp)));
 }
 function enderezarMuestra() {
   const { foto } = ed, m = ed.m ??= muestrear(foto, 0, 0, foto.width, foto.height);
-  ed.qr = Vision.girar(ed.q, ed.giro); ed.asp = Vision.aspecto(ed.qr); ed.zona = null; ed.analisis = null;
+  ed.qr = Vision.girar(ed.q, ed.giro); ed.asp = Vision.aspecto(ed.qr); ed.zona = null; ed.leido = null;
   const L = 700, w = Math.round(ed.asp < 1 ? L * ed.asp : L), h = Math.round(ed.asp < 1 ? L : L / ed.asp);
   const g = Vision.enderezar(m.plena, escalar(ed.qr, m.plena.w / m.w), w, h), im = new ImageData(w, h);
   for (let i = 0; i < g.d.length; i++) { im.data[i * 4] = im.data[i * 4 + 1] = im.data[i * 4 + 2] = g.d[i]; im.data[i * 4 + 3] = 255; }
   ed.recta = document.createElement("canvas"); ed.recta.width = w; ed.recta.height = h; ed.recta.getContext("2d").putImageData(im, 0, 0);
-  $("eGuardar").disabled = true; $("eLectura").textContent = `Orientación: ${orientacion(ed.asp).toLowerCase()}. Falta marcar el número.`;
+  poner($("eLectura"), "Falta marcar el número: arrastra un recuadro sobre él", "falta"); revisar();
 }
 function pintarEditor() {
   const base = ed.paso === 1 ? ed.foto : ed.recta, k = Math.min(900 / Math.max(base.width, base.height), 1);
-  editor.width = base.width * k; editor.height = base.height * k; editor.style.maxHeight = "46dvh";
+  editor.width = base.width * k; editor.height = base.height * k; editor.style.maxHeight = "42dvh";
   ec.drawImage(base, 0, 0, editor.width, editor.height);
-  ec.strokeStyle = "#ffc83d"; ec.fillStyle = "#ffc83d"; ec.lineWidth = 5;
+  ec.strokeStyle = ec.fillStyle = COLOR[ed.paso === 1 ? (esquinasValidas() ? "ok" : "error") : ed.leido ? "ok" : ed.leido === "" ? "error" : "falta"]; ec.lineWidth = 6;
   if (ed.paso === 1) {
     ec.beginPath(); ed.q.forEach(([x, y], i) => ec[i ? "lineTo" : "moveTo"](x * k, y * k)); ec.closePath(); ec.stroke();
     for (const [x, y] of ed.q) { ec.beginPath(); ec.arc(x * k, y * k, 18, 0, 7); ec.globalAlpha = .7; ec.fill(); ec.globalAlpha = 1; }
-  } else if (ed.zona) { const z = ed.zona; ec.strokeRect(z.x * editor.width, z.y * editor.height, z.w * editor.width, z.h * editor.height); }
+  } else if (ed.zona) {
+    const { x, y, w, h, circulo } = ed.zona, W = editor.width, H = editor.height;
+    ec.beginPath();
+    if (circulo) ec.ellipse((x + w / 2) * W, (y + h / 2) * H, w / 2 * W, h / 2 * H, 0, 0, 7); else ec.rect(x * W, y * H, w * W, h * H);
+    ec.stroke();
+  }
 }
 let arrastre = null;
 const punto = e => { const r = editor.getBoundingClientRect(), f = v => Math.max(0, Math.min(1, v)); return [f((e.clientX - r.left) / r.width), f((e.clientY - r.top) / r.height)]; };
@@ -302,8 +401,8 @@ editor.onpointerdown = e => {
 editor.onpointermove = e => {
   if (arrastre === null || !ed) return;
   const p = punto(e);
-  if (ed.paso === 1) ed.q[arrastre] = [p[0] * ed.foto.width, p[1] * ed.foto.height];
-  else ed.zona = { x: Math.min(p[0], arrastre[0]), y: Math.min(p[1], arrastre[1]), w: Math.abs(p[0] - arrastre[0]), h: Math.abs(p[1] - arrastre[1]) };
+  if (ed.paso === 1) { ed.q[arrastre] = [p[0] * ed.foto.width, p[1] * ed.foto.height]; ed.auto = true; mirarEsquinas(); }
+  else { ed.leido = null; ed.zona = { x: Math.min(p[0], arrastre[0]), y: Math.min(p[1], arrastre[1]), w: Math.abs(p[0] - arrastre[0]), h: Math.abs(p[1] - arrastre[1]) }; }
   pintarEditor();
 };
 editor.onpointerup = editor.onpointercancel = () => { arrastre = null; if (ed?.paso === 2 && ed.zona) analizar(); };
@@ -311,29 +410,45 @@ editor.onpointerup = editor.onpointercancel = () => { arrastre = null; if (ed?.p
 // Lee la muestra con el mismo proceso de la cámara y describe sus características.
 async function analizar() {
   const actual = ed, z = ed.zona, sal = $("eLectura");
-  if (z.w < .02 || z.h < .02) { ed.zona = null; $("eGuardar").disabled = true; return pintarEditor(); }
-  sal.textContent = "Leyendo el número…"; $("eGuardar").disabled = true;
-  const tipo = $("fTipo").value;
+  ed.leido = null;
+  if (z.w < .02 || z.h < .02) { ed.zona = null; poner(sal, "Recuadro muy pequeño. Arrastra el dedo de una esquina a otra del número", "falta"); revisar(); return pintarEditor(); }
+  poner(sal, "Leyendo el número…", "falta"); revisar();
+  const tipo = $("fTipo").value; fueraDeRango = "";
   let codigo = "", a = null;
   try {
     await prepararOCR();
-    a = Vision.aislar(ed.m.plena, escalar(ed.qr, ed.m.plena.w / ed.m.w), z, ed.asp);
+    const qp = escalar(ed.qr, ed.m.plena.w / ed.m.w);
+    if (!z.circulo) { const c = Vision.circuloDeZona(ed.m.plena, qp, z, ed.asp); if (c) { Object.assign(z, c, { circulo: true }); pintarEditor(); } }
+    a = Vision.aislar(ed.m.plena, qp, z, ed.asp);
     if (a) codigo = await leerCodigo(a, tipo);
-  } catch (e) { console.error(e); sal.textContent = mensajeError(e); return; }
+  } catch (e) { console.error(e); return poner(sal, mensajeError(e), "error"); }
   if (ed !== actual || ed.zona !== z) return;
   const cx = z.x + z.w / 2, cy = z.y + z.h / 2, tercio = (v, n) => n[v < .36 ? 0 : v > .64 ? 2 : 1];
   const vert = tercio(cy, ["arriba", "al centro", "abajo"]), hor = tercio(cx, ["a la izquierda", "", "a la derecha"]);
   const lugar = vert === "al centro" && hor ? hor : [vert, hor || (vert === "al centro" ? "" : "al centro")].filter(Boolean).join(" ");
-  $("fDescripcion").value = `${orientacion(ed.asp)}. Número ${lugar}` + (a ? `, ${a.claro ? "claro sobre fondo oscuro" : "oscuro sobre fondo claro"}${a.marco ? ", dentro de un círculo o recuadro" : ""}` : "") + ".";
+  $("fDescripcion").value = `${orientacion(ed.asp)}. Número ${lugar}` + (a ? `, ${a.claro ? "claro sobre fondo oscuro" : "oscuro sobre fondo claro"}${a.marco ? `, ${z.circulo ? "dentro de un círculo" : "dentro de un recuadro"}` : ""}` : "") + ".";
   if (!$("fNombre").value) $("fNombre").value = `${orientacion(ed.asp)}, ${lugar}`;
-  sal.textContent = codigo ? `Se leyó: ${codigo}. Si no es correcto, ajusta el recuadro.` : "No se pudo leer el número. Ajusta el recuadro, dejando dentro solo el número, o usa una imagen más nítida.";
-  $("eGuardar").disabled = !codigo;
+  ed.leido = codigo;
+  if (codigo) poner(sal, `Se leyó: ${codigo}. Si no coincide con la figura, marca el número otra vez`, "ok");
+  else if (fueraDeRango && album().total) poner(sal, `Se leyó ${fueraDeRango}, pero el álbum llega hasta ${album().total}. Corrige el total o marca de nuevo`, "error");
+  else poner(sal, "No se pudo leer. Marca de nuevo el número completo o usa una foto más nítida y cercana", "error");
+  revisar(); pintarEditor();
 }
 $("fTipo").onchange = () => ed?.zona && analizar();
 $("eCancelar").onclick = cerrarEditor;
 $("eCompleta").onclick = () => { const { width: w, height: h } = ed.foto; ed.q = [[0, 0], [w, 0], [w, h], [0, h]]; paso(2); };
 $("eSeguir").onclick = () => paso(2);
 $("eVolver").onclick = () => paso(1);
+$("eAuto").onclick = () => {
+  const q = detectar(muestrear(ed.foto, 0, 0, ed.foto.width, ed.foto.height))[0];
+  if (q) { ed.q = q; ed.auto = true; mirarEsquinas(); pintarEditor(); } else poner($("eLectura"), "No se distinguen los bordes. Ajusta las esquinas a mano", "error");
+};
+document.querySelectorAll("#eFormas button").forEach(b => b.onclick = () => {
+  const hoy = forma(ed.asp), f = b.dataset.f;
+  if (f === hoy) return;
+  if (f === "c" || hoy === "c") return poner($("eLectura"), `Las esquinas marcan una figura ${orientacion(ed.asp).toLowerCase()}. Vuelve al paso 1 para corregirlas`, "error");
+  $("eGirar").click();
+});
 $("eGirar").onclick = () => { ed.giro = (ed.giro + 1) % 4; enderezarMuestra(); pintarEditor(); };
 $("ePaso2").onsubmit = e => {
   e.preventDefault();
@@ -347,13 +462,13 @@ $("ePaso2").onsubmit = e => {
     aspecto: ed.asp, zona: ed.zona, firma: Vision.firma(ed.m.media, escalar(ed.qr, ed.m.media.w / ed.m.w), ed.asp), miniatura, muestra: muestra.toDataURL("image/jpeg", .8)
   });
   if (!guardar()) { album().formatos.pop(); return; }
-  prepararFormatos(); $("fNombre").value = ""; pintar(); cerrarEditor();
+  prepararFormatos(); salirCaptura(); pintar(); cerrarEditor(); avisar("Formato guardado. Ya puedes escanear figuras con este diseño", "ok");
 };
-$("btnRegistrar").onclick = () => {
-  if (!ultimaMuestra) return;
+$("btnRegistrar").onclick = $("btnCapturar").onclick = () => {
+  if (!ultimaMuestra) return avisar("Falta activar la cámara", "falta");
   const { m, figura, guia } = ultimaMuestra, foto = document.createElement("canvas");
   foto.width = lc[2].canvas.width; foto.height = lc[2].canvas.height; foto.getContext("2d").drawImage(lc[2].canvas, 0, 0);
-  abrirEditor(foto, escalar(figura ?? guia, foto.width / m.w));
+  abrirEditor(foto, escalar(figura ?? guia, foto.width / m.w), !!figura);
 };
 $("btnSubir").onclick = () => album() ? $("archivoMuestra").click() : editarAlbum(null);
 $("archivoMuestra").onchange = async e => {
@@ -363,8 +478,9 @@ $("archivoMuestra").onchange = async e => {
     const b = await createImageBitmap(f, { imageOrientation: "from-image" }), k = Math.min(1, 1600 / Math.max(b.width, b.height));
     const foto = document.createElement("canvas"); foto.width = b.width * k; foto.height = b.height * k; foto.getContext("2d").drawImage(b, 0, 0, foto.width, foto.height);
     const { width: w, height: h } = foto, i = .03;
-    abrirEditor(foto, detectar(muestrear(foto, 0, 0, w, h))[0] ?? [[w * i, h * i], [w * (1 - i), h * i], [w * (1 - i), h * (1 - i)], [w * i, h * (1 - i)]]);
-  } catch (err) { console.error(err); alert("No se pudo abrir esa imagen."); }
+    const hallada = detectar(muestrear(foto, 0, 0, w, h))[0];
+    abrirEditor(foto, hallada ?? [[w * i, h * i], [w * (1 - i), h * i], [w * (1 - i), h * (1 - i)], [w * i, h * (1 - i)]], !!hallada);
+  } catch (err) { console.error(err); avisar("No se pudo abrir esa imagen."); }
 };
 
 /* ---------- Álbumes ---------- */
@@ -372,15 +488,17 @@ let editando = null;
 function editarAlbum(a) {
   editando = a;
   $("tituloAlbum").textContent = a ? "Editar álbum" : "Nuevo álbum";
-  $("aNombre").value = a?.nombre ?? (bd.albumes.length ? "" : "Caballeros del Zodiaco");
-  $("aTotal").value = a?.total ?? ""; $("aBorrar").hidden = !a;
+  $("aNombre").value = a?.nombre ?? (bd.albumes.length ? "" : "Los Caballeros del Zodiaco");
+  $("aTotal").value = a?.total ?? ""; $("aBorrar").hidden = !a; mirarAlbum();
   $("dAlbum").showModal();
 }
+const mirarAlbum = () => { $("aIncluidos").hidden = !plantillaDe($("aNombre").value); $("aSinTotal").hidden = !!$("aTotal").value; };
+$("aNombre").oninput = $("aTotal").oninput = mirarAlbum;
 $("fAlbum").onsubmit = () => {
   const nombre = $("aNombre").value.trim() || "Sin nombre", total = +$("aTotal").value || null;
   if (editando) Object.assign(editando, { nombre, total });
   else { const a = { id: nuevoId(), nombre, total, formatos: [], inventario: {} }; bd.albumes.push(a); bd.activo = a.id; limpiarResultado(); }
-  guardar(); pintar();
+  incluirPlantilla(album()); guardar(); pintar();
 };
 $("aCancelar").onclick = () => $("dAlbum").close();
 $("aBorrar").onclick = () => {
@@ -390,7 +508,7 @@ $("aBorrar").onclick = () => {
 };
 $("btnNuevoAlbum").onclick = () => editarAlbum(null);
 $("btnAlbum").onclick = () => editarAlbum(album());
-$("selAlbum").onchange = e => { bd.activo = e.target.value; guardar(); limpiarResultado(); pintar(); };
+$("selAlbum").onchange = e => { if (e.target.value === "nuevo") { pintar(); return editarAlbum(null); } bd.activo = e.target.value; guardar(); limpiarResultado(); pintar(); };
 $("modo").onchange = e => { bd.modo = e.target.value; guardar(); };
 
 /* ---------- Vistas ---------- */
@@ -405,30 +523,54 @@ function pintarInventario() {
   const cifra = (n, t) => crear("div", {}, crear("b", { textContent: n }), crear("span", { textContent: t }));
   $("cifras").replaceChildren(cifra(inv.length + (a?.total ? ` de ${a.total}` : ""), "distintas"), cifra(rep, "repetidas"),
     ...(a?.total ? [cifra(codigos().filter(c => !cantidad(c)).length, "faltan")] : []));
+  $("progreso").style.width = a?.total ? `${Math.min(100, inv.length / a.total * 100)}%` : "0";
+  $("sinTotal").hidden = !a || !!a.total;
   const lista = filtrados();
   $("rejilla").replaceChildren(...(lista.length ? lista.map(c => {
-    const n = cantidad(c), b = crear("button", { className: n ? "tengo" : "", ariaLabel: `${c}: ${n}` }, c);
+    const n = cantidad(c), b = crear("button", { className: n ? "tengo" : "", ariaLabel: n ? `${c}: tienes ${n}` : `${c}: te falta` }, c);
     if (n > 1) b.append(crear("small", { textContent: "×" + n }));
     b.onclick = () => {
-      const r = prompt(`Figura ${c}: ¿cuántas tienes?`, n);
-      if (r !== null && /^\d{1,3}$/.test(r.trim())) sumar(c, +r - n);
+      const ver = () => { $("qValor").textContent = cantidad(c); $("qMenos").disabled = !cantidad(c); };
+      $("qTitulo").textContent = `Figura ${c}: ¿cuántas tienes?`; ver();
+      $("qMas").onclick = () => { sumar(c, 1); ver(); }; $("qMenos").onclick = () => { sumar(c, -1); ver(); };
+      $("dCantidad").showModal();
     };
     return b;
   }) : [crear("p", { textContent: a ? "No hay figuras en esta lista." : "Crea un álbum para empezar." })]));
 }
 function pintar() {
   const a = album();
-  $("selAlbum").replaceChildren(...(bd.albumes.length ? bd.albumes.map(x => crear("option", { value: x.id, textContent: x.nombre, selected: x === a })) : [crear("option", { textContent: "Sin álbumes" })]));
-  $("btnAlbum").disabled = !a; $("modo").value = bd.modo;
-  $("selFormato").replaceChildren(crear("option", { value: "", textContent: "Automático" }), ...(a?.formatos ?? []).map(f => crear("option", { value: f.id, textContent: f.nombre })));
+  $("selAlbum").replaceChildren(...(bd.albumes.length ? bd.albumes.map(x => crear("option", { value: x.id, textContent: x.nombre, selected: x === a })).concat(crear("option", { value: "nuevo", textContent: "+ Nuevo álbum" })) : [crear("option", { textContent: "Sin álbumes" })]));
+  $("btnAlbum").hidden = !a; $("btnNuevoAlbum").hidden = !!a; $("modo").value = bd.modo;
+  $("selFormato").replaceChildren(crear("option", { value: "", textContent: "Automático" }), ...(a?.formatos ?? []).filter(sirve).map(f => crear("option", { value: f.id, textContent: f.nombre })));
   $("listaFormatos").replaceChildren(...(a?.formatos ?? []).map(f => {
     const quitar = crear("button", { textContent: "Quitar" });
     quitar.onclick = () => { if (confirm(`¿Quitar el formato "${f.nombre}"? El inventario no cambia.`)) { a.formatos = a.formatos.filter(x => x !== f); guardar(); pintar(); } };
-    return crear("li", {}, crear("img", { src: f.miniatura, alt: "" }), crear("div", {}, crear("strong", { textContent: f.nombre }), crear("p", { textContent: f.descripcion }), ...(f.muestra ? [] : [crear("p", { className: "aviso", textContent: "Guardado con la versión anterior. Quítalo y regístralo de nuevo para que se reconozca mejor." })])), quitar);
+    return crear("li", { className: "glass" }, crear("img", { src: f.miniatura ?? esquema(f), alt: "" }), crear("div", {}, crear("strong", { textContent: f.nombre }), crear("p", { textContent: f.descripcion }), crear("p", { className: sirve(f) ? "t-ok" : "t-falta", textContent: f.plantilla ? "✓ Incluido en la app" : sirve(f) ? "✓ Guardado y listo" : "! Desactualizado: quítalo y guárdalo de nuevo" })), quitar);
   }));
+  const utiles = (a?.formatos ?? []).filter(sirve), hay = f => utiles.some(x => forma(x.aspecto) === f);
+  const estado = (t, bien, boton, accion) => { const li = crear("li", { className: bien ? "ok" : "falta" }, t); if (boton && !bien) li.append(crear("button", { textContent: boton, onclick: accion })); return li; };
+  $("faltantes").replaceChildren(estado(hay("v") ? "Formato vertical guardado" : "Falta un formato vertical", hay("v")), estado(hay("h") ? "Formato horizontal guardado" : "Falta un formato horizontal", hay("h")));
+  $("previos").replaceChildren(
+    estado(a ? `Álbum: ${a.nombre}` : "Falta crear un álbum", !!a, "Crear", () => editarAlbum(null)),
+    estado(a?.total ? `Total: ${a.total} figuras` : "Falta el total de figuras", !!a?.total, a && "Poner", () => editarAlbum(a)),
+    estado(utiles.length ? `Formatos listos: ${utiles.length}` : "Falta guardar un formato", !!utiles.length),
+    estado("Falta activar la cámara", false));
+  const p = a && plantillaDe(a.nombre);
+  $("btnRestaurar").hidden = !p || p.formatos.every(f => a.formatos.some(x => x.id === f.id));
   pintarInventario();
 }
+$("btnRestaurar").onclick = () => { incluirPlantilla(album(), true); guardar(); pintar(); };
+$("btnAyuda").onclick = () => Tutorial.abrir();
+$("dTutorial").addEventListener("close", () => { bd.visto = true; guardar(); });
+$("qListo").onclick = () => $("dCantidad").close();
 $("filtro").onchange = pintarInventario;
+
+// Dibujo esquemático para los formatos incluidos (no llevan foto).
+function esquema({ aspecto: p, zona: z }) {
+  const w = p < 1 ? 100 * p : 100, h = p < 1 ? 100 : 100 / p;
+  return "data:image/svg+xml," + encodeURIComponent(`<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 ${w} ${h}"><rect width="${w}" height="${h}" rx="5" fill="#f6efe6"/><rect x="5" y="5" width="${w - 10}" height="${h - 10}" fill="#d29a7c"/><rect x="${w * .27}" y="${h * .14}" width="${w * .46}" height="${h * .13}" rx="3" fill="#f6efe6"/><ellipse cx="${(z.x + z.w / 2) * w}" cy="${(z.y + z.h / 2) * h}" rx="${z.w / 2 * w}" ry="${z.h / 2 * h}" fill="#fff" stroke="#8a4a2e" stroke-width="2"/><text x="${(z.x + z.w / 2) * w}" y="${(z.y + z.h / 2) * h + 4}" font-size="11" font-family="sans-serif" font-weight="700" text-anchor="middle" fill="#8a4a2e">12</text></svg>`);
+}
 $("btnCopiar").onclick = async () => {
   const b = $("btnCopiar"), f = $("filtro"), t = `${album()?.nombre ?? ""} · ${f.selectedOptions[0].text}: ` + filtrados().map(c => f.value !== "faltan" && cantidad(c) > 1 ? `${c} (×${cantidad(c)})` : c).join(", ");
   try { await navigator.clipboard.writeText(t); b.textContent = "Copiada"; } catch { b.textContent = "No se pudo"; }
@@ -438,14 +580,16 @@ $("fManual").onsubmit = e => {
   e.preventDefault();
   if (!album()) return editarAlbum(null);
   const v = $("manual").value, c = normalizar(v, /[a-z]/i.test(v) ? "alfa" : "num");
-  if (!c) return alert("Ese código no es válido para este álbum.");
+  if (!c) return avisar("Ese código no es válido para este álbum.");
   sumar(c, 1); $("manual").value = "";
 };
-document.querySelectorAll("nav button").forEach(b => b.onclick = () => {
-  document.querySelectorAll("nav button").forEach(x => x === b ? x.setAttribute("aria-current", "page") : x.removeAttribute("aria-current"));
-  for (const v of ["Escanear", "Inventario", "Formatos"]) $("v" + v).hidden = v !== b.dataset.v;
-  if (b.dataset.v !== "Escanear" && activo) pausar();
-});
+function irA(vista) {
+  document.querySelectorAll("nav button").forEach(x => x.dataset.v === vista ? x.setAttribute("aria-current", "page") : x.removeAttribute("aria-current"));
+  for (const v of ["Escanear", "Inventario", "Formatos"]) $("v" + v).hidden = v !== vista;
+  if (vista !== "Escanear") { if (activo) pausar(); salirCaptura(); }
+  scrollTo(0, 0);
+}
+document.querySelectorAll("nav button").forEach(b => b.onclick = () => irA(b.dataset.v));
 
 /* ---------- Copia de seguridad ---------- */
 $("btnExportar").onclick = () => {
@@ -458,11 +602,12 @@ $("archivoCopia").onchange = async e => {
   if (!f) return;
   try {
     const n = JSON.parse(await f.text());
-    const bien = Array.isArray(n.albumes) && n.albumes.every(a => a.id && a.inventario && Array.isArray(a.formatos) && a.formatos.every(f => Array.isArray(f.firma) && f.zona && String(f.miniatura).startsWith("data:image/")));
+    const bien = Array.isArray(n.albumes) && n.albumes.every(a => a.id && a.inventario && Array.isArray(a.formatos) && a.formatos.every(f => Array.isArray(f.firma) && f.zona && (f.plantilla || String(f.miniatura).startsWith("data:image/"))));
     if (!bien) throw 0;
     if (!confirm(`La copia tiene ${n.albumes.length} álbum(es) y reemplazará todos los datos actuales. ¿Continuar?`)) return;
     bd = { version: 1, modo: "agregar", ...n }; rasgosDe.clear(); guardar(); limpiarResultado(); pintar(); prepararFormatos();
-  } catch { alert("Ese archivo no es una copia válida."); }
+  } catch { avisar("Ese archivo no es una copia válida."); }
 };
 pintar();
 prepararFormatos();
+if (!bd.visto) Tutorial.abrir();

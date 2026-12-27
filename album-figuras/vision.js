@@ -94,7 +94,7 @@ const Vision = (() => {
     for (const t of [...new Set([o, 12, 20, 32].map(Math.round))]) {
     const { et, lista } = componentes(dif.map(v => v > t ? 1 : 0), w, h);
     for (const c of lista.sort((a, b) => b.n - a.n).slice(0, 2)) {
-      if (c.x0 < 2 || c.y0 < 2 || c.x1 > w - 3 || c.y1 > h - 3) continue;
+      if ((c.x0 < 2) + (c.y0 < 2) + (c.x1 > w - 3) + (c.y1 > h - 3) > 1) continue; // puede rozar un solo lado de la imagen
       const pts = [];
       for (let y = c.y0; y <= c.y1; y++) {
         let a = -1, z = -1;
@@ -223,7 +223,7 @@ const Vision = (() => {
   }
   // img: gris. niveles: [[escala, máximo de puntos], …]. Posiciones devueltas en píxeles de img.
   function rasgos(img, niveles) {
-    const xs = [], ys = [], angs = [], esc = [], desc = [];
+    const xs = [], ys = [], angs = [], desc = [];
     for (const [k, max] of niveles) {
       const im = reducir(img, k), { d, w, h } = im, B = 17, U = 14, puntos = [];
       if (w < 2 * B + 8 || h < 2 * B + 8) continue;
@@ -275,10 +275,30 @@ const Vision = (() => {
           }
           desc.push(bits);
         }
-        xs.push((x + .5) / k); ys.push((y + .5) / k); angs.push(an); esc.push(k);
+        xs.push((x + .5) / k); ys.push((y + .5) / k); angs.push(an);
       }
     }
-    return { n: xs.length, xs, ys, angs, esc, desc: Int32Array.from(desc), w: img.w, h: img.h };
+    return { n: xs.length, xs, ys, angs, desc: Int32Array.from(desc), w: img.w, h: img.h };
+  }
+  // Empaqueta rasgos en texto (base64) para incluir formatos sin su foto, y los vuelve a leer.
+  function guardarRasgos(r) {
+    const b = new DataView(new ArrayBuffer(6 + r.n * 38));
+    [r.n, r.w, r.h].forEach((v, i) => b.setUint16(i * 2, v, true));
+    for (let i = 0, p = 6; i < r.n; i++, p += 38) {
+      b.setUint16(p, Math.round(r.xs[i] * 50), true); b.setUint16(p + 2, Math.round(r.ys[i] * 50), true); b.setInt16(p + 4, Math.round(r.angs[i] * 1e4), true);
+      for (let j = 0; j < 8; j++) b.setInt32(p + 6 + j * 4, r.desc[i * 8 + j], true);
+    }
+    let t = ""; for (const c of new Uint8Array(b.buffer)) t += String.fromCharCode(c);
+    return btoa(t);
+  }
+  function leerRasgos(texto) {
+    const b = new DataView(Uint8Array.from(atob(texto), c => c.charCodeAt(0)).buffer), [n, w, h] = [0, 2, 4].map(p => b.getUint16(p, true));
+    const r = { n, w, h, xs: [], ys: [], angs: [], desc: new Int32Array(n * 8) };
+    for (let i = 0, p = 6; i < n; i++, p += 38) {
+      r.xs.push(b.getUint16(p, true) / 50); r.ys.push(b.getUint16(p + 2, true) / 50); r.angs.push(b.getInt16(p + 4, true) / 1e4);
+      for (let j = 0; j < 8; j++) r.desc[i * 8 + j] = b.getInt32(p + 6 + j * 4, true);
+    }
+    return r;
   }
   const bits = v => { v -= v >>> 1 & 0x55555555; v = (v & 0x33333333) + (v >>> 2 & 0x33333333); return (v + (v >>> 4) & 0x0f0f0f0f) * 0x01010101 >>> 24; };
 
@@ -345,27 +365,86 @@ const Vision = (() => {
   }
   const NIVELES_REF = [[1, 260], [.78, 220], [.6, 180], [.46, 140], [.36, 90]], NIVELES_CUADRO = [[1, 650], [.7, 250]];
 
+  /* ---------- Número ---------- */
+  // Busca un círculo alrededor de (cx,cy): el que tenga el borde más parejo en todo el contorno.
+  const ANG = Array.from({ length: 36 }, (_, i) => [Math.cos(i * Math.PI / 18), Math.sin(i * Math.PI / 18)]);
+  function buscarCirculo(img, cx, cy, corr, r0, r1) {
+    const { d, w, h } = suavizar(img, 2), en = (x, y) => d[(y + .5 | 0) * w + (x + .5 | 0)];
+    const nota = (x, y, r) => {
+      if (x - r < 4 || y - r < 4 || x + r > w - 5 || y + r > h - 5) return 0;
+      let s = 0, mas = 0, men = 0;
+      for (const [c, e] of ANG) { const g = en(x + c * (r - 2.5), y + e * (r - 2.5)) - en(x + c * (r + 2.5), y + e * (r + 2.5)); s += Math.max(-60, Math.min(60, g)); if (g > 5) mas++; else if (g < -5) men++; }
+      return Math.abs(s) / 36 * (Math.max(mas, men) / 36) ** 2;
+    };
+    let mejor = { n: 0 };
+    const ver = (x, y, r) => { const n = nota(x, y, r); if (n > mejor.n) mejor = { n, x, y, r }; };
+    for (let r = r0; r <= r1; r += 2) for (let y = cy - corr; y <= cy + corr; y += 3) for (let x = cx - corr; x <= cx + corr; x += 3) ver(x, y, r);
+    if (!mejor.n) return null;
+    const b = mejor;
+    for (let r = b.r - 2; r <= b.r + 2; r++) for (let y = b.y - 2; y <= b.y + 2; y++) for (let x = b.x - 2; x <= b.x + 2; x++) ver(x, y, r);
+    return mejor.n > 7 ? mejor : null;
+  }
+
+  // Al registrar: si la zona marcada está dentro de un círculo, devuelve la zona de todo el círculo.
+  function circuloDeZona(img, q, zona, asp) {
+    const largo = 640, W = Math.round(asp < 1 ? largo * asp : largo), H = Math.round(asp < 1 ? largo : largo / asp), g = enderezar(img, q, W, H);
+    const w = zona.w * W, h = zona.h * H, cx = (zona.x + zona.w / 2) * W, cy = (zona.y + zona.h / 2) * H, m = Math.max(w, h) / 2;
+    const c = buscarCirculo(g, cx, cy, Math.min(24, m * .8), Math.max(12, m * .85), Math.min(W, H) * .32);
+    return c && { x: (c.x - c.r) / W, y: (c.y - c.r) / H, w: 2 * c.r / W, h: 2 * c.r / H };
+  }
+
+  // Une los cortes de las letras tipo esténcil: engorda k píxeles y vuelve a adelgazar.
+  function cerrar(m, w, h, k) {
+    const pasar = (e, val) => { // máximo (val 1) o mínimo (val 0) en ventana de 2k+1, por ejes
+      const t = new Uint8Array(e.length).fill(1 - val), o = new Uint8Array(e.length).fill(1 - val);
+      for (let y = 0; y < h; y++) for (let x = 0; x < w; x++) if (e[y * w + x] === val) for (let u = Math.max(0, x - k); u <= Math.min(w - 1, x + k); u++) t[y * w + u] = val;
+      for (let y = 0; y < h; y++) for (let x = 0; x < w; x++) if (t[y * w + x] === val) for (let v = Math.max(0, y - k); v <= Math.min(h - 1, y + k); v++) o[v * w + x] = val;
+      return o;
+    };
+    return pasar(pasar(m, 1), 0);
+  }
+
   // Aísla el número: devuelve imagen limpia (tinta negra, fondo blanco) o null.
   function aislar(img, q, zona, asp) {
-    const M = .22, H = 110;
-    const px = Math.min(zona.w, zona.h / asp) * M, py = px * asp; // mismo margen físico en ambos ejes
-    const z = { x: zona.x - px, y: zona.y - py, w: zona.w + 2 * px, h: zona.h + 2 * py };
-    const W = Math.max(30, Math.min(600, Math.round(H * z.w * asp / z.h)));
-    const g = enderezar(img, q, W, H, z), t = otsu(g.d);
+    let W, H, g, dentro, lejos, alto, mx = 0, my = 0;
+    if (zona.circulo) {
+      W = H = 280;
+      const M = .4, px = zona.w * M, py = zona.h * M, R = W / 2 / (1 + 2 * M);
+      g = enderezar(img, q, W, H, { x: zona.x - px, y: zona.y - py, w: zona.w + 2 * px, h: zona.h + 2 * py });
+      const c = buscarCirculo(g, W / 2, H / 2, 24, R * .86, R * 1.14) ?? { x: W / 2, y: H / 2, r: R * .94 }, rr = (c.r * .96) ** 2;
+      lejos = i => Math.hypot(i % W - c.x, (i / W | 0) - c.y) / c.r;
+      dentro = i => (i % W - c.x) ** 2 + ((i / W | 0) - c.y) ** 2 < rr;
+      alto = c.r;
+    } else {
+      const M = .22, px = Math.min(zona.w, zona.h / asp) * M, py = px * asp; // mismo margen físico en ambos ejes
+      const z = { x: zona.x - px, y: zona.y - py, w: zona.w + 2 * px, h: zona.h + 2 * py };
+      H = 130; W = Math.max(30, Math.min(700, Math.round(H * z.w * asp / z.h)));
+      g = enderezar(img, q, W, H, z);
+      dentro = () => true; mx = px / z.w * W; my = py / z.h * H; alto = H - 2 * my;
+    }
+    const usados = [];
+    for (let i = 0; i < g.d.length; i++) if (dentro(i)) usados.push(g.d[i]);
+    const t = otsu(usados);
     let osc = 0, so = 0, sc = 0;
-    for (const v of g.d) if (v <= t) { osc++; so += v; } else sc += v;
-    const cl = g.d.length - osc;
-    if (!osc || !cl || sc / cl - so / osc < 28) return null; // sin contraste
+    for (const v of usados) if (v <= t) { osc++; so += v; } else sc += v;
+    const cl = usados.length - osc;
+    if (!osc || !cl || sc / cl - so / osc < 24) return null; // sin contraste
     const claro = osc > cl; // número claro sobre fondo oscuro
-    const { et, lista } = componentes(g.d.map(v => (v <= t) !== claro ? 1 : 0), W, H);
-    const mx = px / z.w * W, my = py / z.h * H, alto = H - 2 * my;
-    const quedan = [], vecinos = [];
-    let marco = false;
-    for (const c of lista) {
+    const { et, lista } = componentes(g.d.map((v, i) => dentro(i) && (v <= t) !== claro ? 1 : 0), W, H);
+    let quedan = [], marco = !!zona.circulo;
+    const vecinos = [];
+    if (zona.circulo) {
+      const fondo = new Float32Array(lista.length + 1).fill(9); // qué tan adentro llega cada trazo
+      for (let i = 0; i < et.length; i++) if (et[i]) fondo[et[i]] = Math.min(fondo[et[i]], lejos(i));
+      for (const c of lista) {
+        if (c.n < 25 || Math.max(c.x1 - c.x0, c.y1 - c.y0) + 1 < alto * .1) continue;
+        if (fondo[c.id] < .8) quedan.push(c); // lo que solo vive junto al borde es resto del círculo
+      }
+    } else for (const c of lista) {
       const cw = c.x1 - c.x0 + 1, ch = c.y1 - c.y0 + 1, cx = (c.x0 + c.x1) / 2, cy = (c.y0 + c.y1) / 2;
       const lados = (c.x0 === 0) + (c.x1 === W - 1) + (c.y0 === 0) + (c.y1 === H - 1);
       if (lados > 1) { marco ||= c.n > 25; continue; }               // arco de un círculo o recuadro
-      if (ch < alto * .3 || c.n < 25) continue;                      // ruido, puntos, guiones
+      if (ch < alto * .12 || c.n < 25) continue;                     // ruido y puntos
       if (cx < mx || cx > W - mx || cy < my || cy > H - my) { vecinos.push({ ...c, lados }); continue; }
       if (cw > W * .8 && ch > H * .8 && c.n < cw * ch * .35) { marco = true; continue; } // anillo completo
       if (lados) return null;                                        // dígito cortado: descartar el cuadro
@@ -385,17 +464,25 @@ const Vision = (() => {
         vecinos.splice(vecinos.indexOf(v), 1); quedan.push(v); hubo = true; break;
       }
     }
+    const y0 = Math.min(...quedan.map(c => c.y0)), y1 = Math.max(...quedan.map(c => c.y1)), hn = y1 - y0 + 1;
     const x0 = Math.min(...quedan.map(c => c.x0)), x1 = Math.max(...quedan.map(c => c.x1));
-    const y0 = Math.min(...quedan.map(c => c.y0)), y1 = Math.max(...quedan.map(c => c.y1));
-    const ids = new Set(quedan.map(c => c.id)), P = 28, w = x1 - x0 + 1 + 2 * P, h = y1 - y0 + 1 + 2 * P;
+    if (hn < 14) return null;
+    const ids = new Set(quedan.map(c => c.id)), P = 30, w = x1 - x0 + 1 + 2 * P, h = hn + 2 * P;
+    let m = new Uint8Array(w * h);
+    for (let y = y0; y <= y1; y++) for (let x = x0; x <= x1; x++) if (ids.has(et[y * W + x])) m[(y - y0 + P) * w + x - x0 + P] = 1;
+    m = cerrar(m, w, h, Math.max(1, Math.round(hn * .03)));
+    // Cuenta dígitos: trazos que se solapan en horizontal son del mismo dígito.
+    const grupos = [];
+    for (const c of componentes(m, w, h).lista.sort((a, b) => a.x0 - b.x0)) {
+      const u = grupos.at(-1);
+      if (u && (u.x1 - c.x0 > Math.min(u.x1 - u.x0, c.x1 - c.x0) * .3 || Math.max(u.x1, c.x1) - u.x0 < hn * .75)) { u.x1 = Math.max(u.x1, c.x1); u.y0 = Math.min(u.y0, c.y0); u.y1 = Math.max(u.y1, c.y1); }
+      else grupos.push({ ...c });
+    }
     const out = new ImageData(w, h);
     out.data.fill(255);
-    for (let y = y0; y <= y1; y++) for (let x = x0; x <= x1; x++) if (ids.has(et[y * W + x])) {
-      const i = ((y - y0 + P) * w + x - x0 + P) * 4;
-      out.data[i] = out.data[i + 1] = out.data[i + 2] = 0;
-    }
-    return { imagen: out, claro, marco, piezas: quedan.length };
+    for (let i = 0; i < m.length; i++) if (m[i]) out.data[i * 4] = out.data[i * 4 + 1] = out.data[i * 4 + 2] = 0;
+    return { imagen: out, claro, marco, piezas: grupos.filter(c => c.y1 - c.y0 > hn * .5).length };
   }
 
-  return { aGris, enderezar, buscarFiguras, aspecto, girar, firma, reconocer, aislar, rasgosMuestra: img => rasgos(img, NIVELES_REF) };
+  return { aGris, enderezar, buscarFiguras, aspecto, girar, firma, reconocer, aislar, circuloDeZona, guardarRasgos, leerRasgos, rasgosMuestra: img => rasgos(img, NIVELES_REF) };
 })();

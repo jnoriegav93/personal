@@ -1,0 +1,57 @@
+// Tutorial con escenas SVG animadas. Las figuras son dibujos genéricos.
+const Tutorial = (() => {
+  const OK = "#4ade80", FALTA = "#facc15", ERR = "#fb8585";
+  const dorso = (w, h, n) => `<rect x="${-w / 2}" y="${-h / 2}" width="${w}" height="${h}" rx="6" fill="#f6efe6"/><rect x="${-w / 2 + 6}" y="${-h / 2 + 6}" width="${w - 12}" height="${h - 12}" rx="3" fill="#d29a7c"/><path d="M${-w / 2 + 6} ${h / 2 - 6}L${-w * .12} ${h * .18}L${w * .1} ${h / 2 - 6}zM${w * .02} ${h / 2 - 6}L${w * .27} ${h * .12}L${w / 2 - 6} ${h / 2 - 6}z" fill="#b97a5a"/><rect x="${-w * .3}" y="${-h / 2 + 14}" width="${w * .6}" height="11" rx="3" fill="#f6efe6"/><circle r="17" fill="#fffaf3" stroke="#8a4a2e" stroke-width="2.5"/><text y="6" text-anchor="middle" font-size="17" font-weight="700" fill="#8a4a2e">${n}</text>`;
+  const chip = (x, t, clase) => `<g transform="translate(${x} 204)"><rect x="-40" y="-13" width="80" height="26" rx="13" fill="#1b2350" stroke="${FALTA}" stroke-width="1.5"/><g class="${clase}"><rect x="-40" y="-13" width="80" height="26" rx="13" fill="#14532d" stroke="${OK}" stroke-width="1.5"/></g><text y="5" text-anchor="middle" font-size="13" fill="#fff">${t}</text></g>`;
+  const dedo = c => `<g class="${c}"><circle r="15" fill="#fff" opacity=".3"/><circle r="8" fill="#fff"/></g>`;
+  const marco = (w, h, c, k = "") => `<path class="${k}" d="M${-w / 2} ${-h / 2 + 18}v-18h18M${w / 2 - 18} ${-h / 2}h18v18M${w / 2} ${h / 2 - 18}v18h-18M${-w / 2 + 18} ${h / 2}h-18v-18" fill="none" stroke="${c}" stroke-width="4" stroke-linecap="round" stroke-linejoin="round"/>`;
+  const svg = (css, cuerpo, d) => `<svg viewBox="0 0 320 230" role="img" aria-label="${d}"><style>
+    #tEscena svg *{transform-box:view-box}
+    ${css.replace(/@k (\w+)/g, "@keyframes $1").replace(/anim:(\w+)/g, "animation:$1 6s ease-in-out infinite")}
+    @media (prefers-reduced-motion:reduce){#tEscena svg *{animation-play-state:paused!important;animation-delay:-4.2s!important}}
+  </style>${cuerpo}</svg>`;
+
+  const pasos = [
+    { t: "Crea tu álbum", p: "Toca <b>Nuevo</b> (o <b>+ Nuevo álbum</b> en la lista de arriba), escribe el nombre y el <b>total de figuras</b>. Si es Los Caballeros del Zodiaco, los formatos horizontal y vertical ya vienen incluidos.",
+      d: "Un álbum cuyas casillas se van llenando",
+      e: () => svg(`.c{opacity:0;anim:c1}.a2{animation-delay:.35s!important}.a3{animation-delay:.7s!important}.a4{animation-delay:1.05s!important}.a5{animation-delay:1.4s!important}@k c1{0%,12%{opacity:0}20%,90%{opacity:1}100%{opacity:0}}`,
+        `<rect x="50" y="25" width="220" height="180" rx="14" fill="#3b4aa8"/><path d="M160 25v180" stroke="#2a3680" stroke-width="4"/>` +
+        [[70, 45], [112, 45], [70, 118], [180, 45], [222, 118], [112, 118], [222, 45], [180, 118]].map(([x, y], i) => `<rect x="${x}" y="${y}" width="32" height="${62}" rx="5" fill="none" stroke="${FALTA}" stroke-width="2" stroke-dasharray="5 4"/>` + (i < 5 ? `<g class="c a${i + 1}"><rect x="${x}" y="${y}" width="32" height="62" rx="5" fill="#d29a7c" stroke="${OK}" stroke-width="2"/><circle cx="${x + 16}" cy="${y + 31}" r="9" fill="#fff"/></g>` : "")).join("")) },
+    { t: "Pon la figura boca abajo", p: "El número está en el <b>reverso</b>. Coloca <b>una sola</b> figura sobre la mesa, sin otras debajo, con buena luz y sin sombras sobre el número.",
+      d: "Una figura se voltea y muestra el número del reverso",
+      e: () => svg(`.f{transform-origin:160px 112px;anim:fr}.r{transform-origin:160px 112px;anim:rv}@k fr{0%,25%{transform:scaleX(1)}38%,92%{transform:scaleX(0)}100%{transform:scaleX(1)}}@k rv{0%,38%{transform:scaleX(0)}51%,82%{transform:scaleX(1)}92%,100%{transform:scaleX(0)}}`,
+        `<path d="M20 215L62 130H258L300 215z" fill="#ffffff14"/><g class="f"><g transform="translate(160 112)"><rect x="-62" y="-85" width="124" height="170" rx="6" fill="#fff"/><rect x="-55" y="-78" width="110" height="156" rx="4" fill="#5b8def"/><path d="M0-42l12 27 29 3-22 19 6 29-25-15-25 15 6-29-22-19 29-3z" fill="#ffe07a"/></g></g><g class="r"><g transform="translate(160 112)">${dorso(124, 170, 24)}</g></g>`) },
+    { t: "Encuádrala", p: "Hay figuras <b>verticales</b>, <b>horizontales</b> y <b>cuadradas</b>. Acércala hasta llenar el marco. La app detecta la forma sola: el borde pasa de <b class='t-falta'>amarillo</b> a <b class='t-ok'>verde</b>.",
+      d: "El marco se ajusta a una figura vertical y luego a una horizontal",
+      e: () => svg(`.v{anim:v}.h{anim:h}.z{transform-origin:160px 105px;anim:z}.am{anim:am}.ve{anim:ve}@k v{0%,45%{opacity:1}50%,95%{opacity:0}100%{opacity:1}}@k h{0%,45%{opacity:0}50%,95%{opacity:1}100%{opacity:0}}@k z{0%{transform:scale(.6) rotate(-9deg)}18%,45%{transform:none}50%{transform:scale(.6) rotate(9deg)}68%,95%{transform:none}100%{transform:scale(.6) rotate(-9deg)}}@k am{0%,18%{opacity:1}22%,45%{opacity:0}50%,68%{opacity:1}72%,95%{opacity:0}100%{opacity:1}}@k ve{0%,18%{opacity:0}22%,45%{opacity:1}50%,68%{opacity:0}72%,95%{opacity:1}100%{opacity:0}}`,
+        `<g class="v"><g class="z"><g transform="translate(160 105)">${dorso(116, 160, 24)}</g></g><g transform="translate(160 105)">${marco(136, 180, FALTA, "am")}${marco(136, 180, OK, "ve")}</g><text x="160" y="219" text-anchor="middle" font-size="14" fill="#fff">Vertical</text></g>
+         <g class="h"><g class="z"><g transform="translate(160 105)">${dorso(188, 132, 7)}</g></g><g transform="translate(160 105)">${marco(210, 152, FALTA, "am")}${marco(210, 152, OK, "ve")}</g><text x="160" y="219" text-anchor="middle" font-size="14" fill="#fff">Horizontal</text></g>`) },
+    { t: "Guarda un formato nuevo", p: "Solo la primera vez por cada diseño. <b>1.</b> Ajusta las cuatro esquinas. <b>2.</b> Arrastra un recuadro sobre el número. Si está en un círculo, la app lo reconoce completo. <b>3.</b> Comprueba lo leído y guarda.",
+      d: "Un dedo ajusta una esquina y luego marca el número",
+      e: () => svg(`.q{anim:q}.d{anim:d}.m{transform-origin:138px 88px;anim:m}.o{anim:o}.l{anim:l}@k q{0%,10%{d:path("M84 34L252 46L234 176L86 176z")}26%,100%{d:path("M86 34L234 34L234 176L86 176z")}}@k d{0%,10%{transform:translate(252px,46px)}26%{transform:translate(234px,34px)}38%{transform:translate(138px,86px)}56%{transform:translate(184px,126px)}64%{transform:translate(184px,126px);opacity:1}70%,100%{transform:translate(184px,126px);opacity:0}}@k m{0%,38%{transform:scale(0)}56%,64%{transform:scale(1);opacity:1}70%,100%{transform:scale(1);opacity:0}}@k o{0%,66%{opacity:0}74%,96%{opacity:1}100%{opacity:0}}@k l{0%,74%{opacity:0}80%,96%{opacity:1}100%{opacity:0}}`,
+        `<g transform="translate(160 105)">${dorso(148, 142, 24)}</g><path class="q" d="M86 34L234 34L234 176L86 176z" fill="none" stroke="${FALTA}" stroke-width="3"/><rect class="m" x="138" y="86" width="46" height="40" fill="none" stroke="${FALTA}" stroke-width="3"/><circle class="o" cx="160" cy="105" r="22" fill="none" stroke="${OK}" stroke-width="4"/>${dedo("d")}<g class="l"><rect x="92" y="188" width="136" height="30" rx="15" fill="#14532d" stroke="${OK}"/><text x="160" y="208" text-anchor="middle" font-size="14" fill="#fff">✓ Se leyó: 24</text></g>`) },
+    { t: "Escanea", p: "Apunta y mantén el teléfono quieto un segundo. Cuando <b>Figura</b>, <b>Formato</b> y <b>Número</b> estén en verde, te dirá si es <b class='t-ok'>Nueva</b> o <b class='t-rep'>Repetida</b>. Retírala y pon la siguiente.",
+      d: "La cámara recorre la figura y los tres indicadores pasan a verde",
+      e: () => svg(`.s{anim:s}.k1{anim:k1}.k2{anim:k2}.k3{anim:k3}.n{transform-origin:236px 60px;anim:n}@k s{0%{transform:translateY(0)}25%{transform:translateY(140px)}50%{transform:translateY(0);opacity:1}56%,100%{opacity:0}}@k k1{0%,14%{opacity:0}18%,95%{opacity:1}100%{opacity:0}}@k k2{0%,30%{opacity:0}34%,95%{opacity:1}100%{opacity:0}}@k k3{0%,50%{opacity:0}54%,95%{opacity:1}100%{opacity:0}}@k n{0%,54%{transform:scale(0)}62%,95%{transform:scale(1)}100%{transform:scale(0)}}`,
+        `<g transform="translate(130 98)">${dorso(112, 154, 24)}${marco(128, 170, FALTA)}${marco(128, 170, OK, "k3")}</g><rect class="s" x="70" y="24" width="120" height="4" rx="2" fill="#93c5fd"/>${chip(70, "Figura", "k1")}${chip(160, "Formato", "k2")}${chip(250, "Número", "k3")}<g class="n"><rect x="198" y="30" width="104" height="60" rx="14" fill="#14532d" stroke="${OK}" stroke-width="2"/><text x="250" y="58" text-anchor="middle" font-size="24" font-weight="700" fill="#fff">24</text><text x="250" y="78" text-anchor="middle" font-size="14" fill="${OK}">Nueva</text></g>`) },
+    { t: "Qué significa cada color", p: "<b class='t-falta'>Amarillo</b>: falta algo, sigue la indicación. <b class='t-error'>Rojo</b>: hay un error, como un formato no guardado. <b class='t-ok'>Verde</b>: correcto. En <b>Inventario</b> ves las que tienes y las que faltan.",
+      d: "Tres señales: amarillo falta, rojo error, verde correcto",
+      e: () => svg(`.p{anim:p}.p2{animation-delay:.6s!important}.p3{animation-delay:1.2s!important}@k p{0%{opacity:.25;transform:translateX(-14px)}12%,88%{opacity:1;transform:none}100%{opacity:.25;transform:translateX(-14px)}}`,
+        [[FALTA, "!", "Falta: acerca la figura", "#3d3410"], [ERR, "✕", "Error: formato no guardado", "#4a1a24"], [OK, "✓", "Correcto: número leído", "#14402a"]].map(([c, s, t, f], i) => `<g class="p p${i + 1}"><rect x="24" y="${24 + i * 64}" width="272" height="50" rx="16" fill="${f}" stroke="${c}" stroke-width="2"/><circle cx="52" cy="${49 + i * 64}" r="13" fill="${c}"/><text x="52" y="${54 + i * 64}" text-anchor="middle" font-size="15" font-weight="800" fill="#0a0f24">${s}</text><text x="76" y="${54 + i * 64}" font-size="15" fill="#fff">${t}</text></g>`).join("")) }
+  ];
+
+  const $ = id => document.getElementById(id);
+  let n = 0;
+  function ver(i) {
+    n = i; const p = pasos[i], fin = i === pasos.length - 1;
+    $("tEscena").innerHTML = p.e(); $("tEtapa").textContent = `Paso ${i + 1} de ${pasos.length}`;
+    $("tTitulo").textContent = p.t; $("tTexto").innerHTML = p.p;
+    $("tAtras").textContent = i ? "Atrás" : "Saltar"; $("tSiguiente").textContent = fin ? "Empezar" : "Siguiente";
+    $("tPuntos").replaceChildren(...pasos.map((_, j) => Object.assign(document.createElement("i"), { className: j === i ? "aqui" : "" })));
+    $("dTutorial").scrollTop = 0;
+  }
+  $("tAtras").onclick = () => n ? ver(n - 1) : $("dTutorial").close();
+  $("tSiguiente").onclick = () => n < pasos.length - 1 ? ver(n + 1) : $("dTutorial").close();
+  $("dTutorial").addEventListener("close", () => { $("tEscena").innerHTML = ""; });
+  return { abrir() { ver(0); $("dTutorial").showModal(); } };
+})();

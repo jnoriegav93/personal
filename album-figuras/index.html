@@ -3,103 +3,183 @@
 <head>
 <meta charset="UTF-8">
 <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
-<meta name="theme-color" content="#0d1512">
+<meta name="theme-color" content="#020617">
 <title>Álbum de figuras</title>
 <link rel="icon" href="icon.svg" type="image/svg+xml">
 <link rel="apple-touch-icon" href="icon.png">
-<link rel="stylesheet" href="style.css?v=2">
+<link rel="stylesheet" href="style.css?v=3">
 </head>
 <body>
-<header>
-  <label for="selAlbum">Álbum</label>
-  <select id="selAlbum"></select>
+<header class="glass">
+  <img src="icon.svg" alt="" width="40" height="40">
+  <select id="selAlbum" aria-label="Álbum"></select>
   <button id="btnAlbum">Editar</button>
   <button id="btnNuevoAlbum">Nuevo</button>
+  <button id="btnAyuda" class="redondo" aria-label="Ver tutorial">?</button>
 </header>
 
 <section id="vEscanear">
-  <div class="camara" id="camara">
+  <div class="camara glass" id="camara">
     <video id="video" playsinline muted></video>
     <canvas id="capa"></canvas>
     <div class="inicio" id="inicio">
-      <img class="logo" src="logo.svg" alt="Álbum de figuras">
-      <h1>Escanea el reverso</h1>
-      <p>Pon la figura sobre un fondo liso que contraste con ella. Todo se procesa en tu teléfono.</p>
-      <button class="principal" id="btnIniciar">Activar cámara</button>
-      <p class="error" id="error" role="alert"></p>
+      <h1>Antes de escanear</h1>
+      <ol class="pasos" id="previos"></ol>
+      <button class="principal ancho" id="btnIniciar">Activar cámara</button>
+      <p class="msj error" id="error" role="alert"></p>
+    </div>
+    <div class="formas" id="formas" role="group" aria-label="Forma del marco" hidden>
+      <button data-f="v" aria-pressed="true"><i class="f-v"></i>Vertical</button>
+      <button data-f="h" aria-pressed="false"><i class="f-h"></i>Horizontal</button>
+      <button data-f="c" aria-pressed="false"><i class="f-c"></i>Cuadrada</button>
     </div>
     <div class="barra" id="barra" hidden>
+      <button id="btnSalirCaptura" hidden>Cancelar</button><button class="principal" id="btnCapturar" hidden>Capturar</button>
       <button id="btnPausa">Pausar</button>
-      <button id="btnGuia">Girar marco</button>
       <button id="btnLuz" aria-pressed="false" hidden>Linterna</button>
     </div>
   </div>
+
   <div class="cuerpo">
-    <div class="resultado" id="resultado">
-      <output id="codigo">—</output>
-      <div><strong id="veredicto">Sin lecturas</strong><span id="detalle"></span></div>
-      <button id="btnAccion" hidden></button>
+    <ul class="chips" id="chips" aria-label="Qué falta para leer">
+      <li data-c="figura" class="falta">Figura</li><li data-c="formato" class="falta">Formato</li><li data-c="numero" class="falta">Número</li>
+    </ul>
+    <p class="msj falta" id="estado" role="status">Falta activar la cámara</p>
+
+    <button class="principal ancho" id="btnRegistrar" hidden>Guardar este formato</button>
+
+    <div class="glass tarjeta captura" id="captura" hidden>
+      <h2>Guardar un formato nuevo</h2>
+      <ol>
+        <li>Pon <b>una sola</b> figura boca abajo.</li>
+        <li>Elige la forma arriba: vertical, horizontal o cuadrada.</li>
+        <li>Acércala hasta llenar el marco, sin cortar los bordes.</li>
+        <li>Espera a que el borde se vea <b class="t-ok">verde</b> y captura.</li>
+      </ol>
+      
     </div>
-    <p id="estado" role="status">Cámara apagada</p>
-    <button class="principal ancho" id="btnRegistrar" hidden>Registrar este formato</button>
-    <div class="opciones">
-      <label>Al leer <select id="modo"><option value="agregar">Agregar al inventario</option><option value="consultar">Solo consultar</option></select></label>
-      <label>Formato <select id="selFormato"></select></label>
+
+    <div id="lectura">
+      <div class="glass tarjeta resultado" id="resultado">
+        <output id="codigo">—</output>
+        <div><strong id="veredicto">Sin lecturas</strong><span id="detalle">El último número leído aparecerá aquí</span></div>
+        <button id="btnAccion" hidden></button>
+      </div>
+      <div class="glass tarjeta">
+        <label class="campo">Al leer <select id="modo"><option value="agregar">Agregar al inventario</option><option value="consultar">Solo consultar</option></select></label>
+        <label class="campo">Formato <select id="selFormato"></select></label>
+      </div>
+      <details class="glass tarjeta">
+        <summary>¿No la lee? Prueba esto</summary>
+        <ul class="puntos">
+          <li>Acerca la figura hasta que llene casi todo el marco.</li>
+          <li>Mantén el teléfono paralelo a la figura y quieto un segundo.</li>
+          <li>Evita sombras y brillos sobre el número. Usa la linterna si está oscuro.</li>
+          <li>No tapes el círculo del número con los dedos.</li>
+          <li>Separa las figuras: lee una a la vez.</li>
+          <li>Si dice "formato no guardado", toca <b>Guardar este formato</b>.</li>
+        </ul>
+      </details>
     </div>
   </div>
 </section>
 
 <section id="vInventario" class="cuerpo" hidden>
-  <div class="cifras" id="cifras"></div>
+  <div class="glass tarjeta">
+    <div class="cifras" id="cifras"></div>
+    <div class="progreso"><i id="progreso"></i></div>
+    <p class="msj falta" id="sinTotal" hidden>Falta el total de figuras del álbum. Tócalo en Editar para ver cuáles te faltan.</p>
+  </div>
   <div class="fila">
     <select id="filtro" aria-label="Mostrar"><option value="todas">Todas</option><option value="faltan">Faltan</option><option value="repetidas">Repetidas</option></select>
     <button id="btnCopiar">Copiar lista</button>
   </div>
+  <p class="leyenda"><span class="t-ok">■ La tienes</span> <span class="t-falta">■ Te falta</span> <span class="t-rep">×2 Repetida</span></p>
   <div class="rejilla" id="rejilla"></div>
-  <form class="fila" id="fManual"><input id="manual" placeholder="Agregar código a mano" aria-label="Código" autocomplete="off"><button>Agregar</button></form>
-  <h2>Copia de seguridad</h2>
-  <p>Los datos viven solo en este navegador. Exporta una copia de vez en cuando.</p>
-  <div class="fila"><button id="btnExportar">Exportar</button><button id="btnImportar">Importar</button><input type="file" id="archivoCopia" accept=".json,application/json" hidden></div>
+  <form class="fila" id="fManual"><input id="manual" placeholder="Agregar número a mano" aria-label="Número" autocomplete="off"><button>Agregar</button></form>
+  <div class="glass tarjeta">
+    <h2>Copia de seguridad</h2>
+    <p>Los datos viven solo en este navegador. Exporta una copia de vez en cuando.</p>
+    <div class="fila"><button id="btnExportar">Exportar</button><button id="btnImportar">Importar</button><input type="file" id="archivoCopia" accept=".json,application/json" hidden></div>
+  </div>
 </section>
 
 <section id="vFormatos" class="cuerpo" hidden>
-  <h2>Formatos del álbum</h2>
-  <p>Cada formato guarda cómo es un tipo de reverso: orientación, diseño y lugar del número.</p>
+  <div class="glass tarjeta">
+    <h2>Formatos del álbum</h2>
+    <p>Un formato le enseña a la app cómo es el reverso: su forma, su dibujo y dónde está el número. Guarda <b>uno por cada diseño</b>, no uno por figura.</p>
+    <ul id="faltantes" class="pasos"></ul>
+  </div>
   <ul id="listaFormatos"></ul>
-  <button class="principal ancho" id="btnSubir">Agregar desde una imagen</button>
-  <input type="file" id="archivoMuestra" accept="image/*" hidden>
+  <button class="ancho" id="btnRestaurar" hidden>Recuperar los formatos incluidos</button>
+  <div class="glass tarjeta">
+    <h2>Agregar otro formato</h2>
+    <div class="fila"><button class="principal" id="btnConCamara">Con la cámara</button><button id="btnSubir">Desde una foto</button></div>
+    <input type="file" id="archivoMuestra" accept="image/*" hidden>
+  </div>
 </section>
 
-<nav>
+<nav class="glass">
   <button data-v="Escanear" aria-current="page">Escanear</button>
   <button data-v="Inventario">Inventario</button>
   <button data-v="Formatos">Formatos</button>
 </nav>
 
-<dialog id="dAlbum">
+<dialog id="dAlbum" class="glass">
   <form method="dialog" id="fAlbum">
     <h2 id="tituloAlbum">Nuevo álbum</h2>
-    <label>Nombre <input id="aNombre" required maxlength="60"></label>
-    <label>Total de figuras numeradas <input id="aTotal" type="number" min="1" max="2000" inputmode="numeric" placeholder="Si no lo sabes, déjalo vacío"></label>
+    <label class="apilado">Nombre <input id="aNombre" required maxlength="60"></label>
+    <p class="msj ok" id="aIncluidos" hidden>Este álbum ya trae sus formatos horizontal y vertical.</p>
+    <label class="apilado">Total de figuras <input id="aTotal" type="number" min="1" max="2000" inputmode="numeric" placeholder="Ej.: 240"></label>
+    <p class="msj falta" id="aSinTotal">Falta el total. Puedes seguir sin él, pero la app no sabrá cuáles te faltan ni descartará números imposibles.</p>
     <div class="fila"><button type="button" id="aBorrar" class="peligro">Eliminar</button><button type="button" id="aCancelar">Cancelar</button><button class="principal">Guardar</button></div>
   </form>
 </dialog>
 
-<dialog id="dFormato" class="grande">
+<dialog id="dFormato" class="glass">
+  <p class="etapa" id="eEtapa"></p>
   <h2 id="eTitulo"></h2>
-  <p id="eAyuda"></p>
+  <ul class="puntos" id="eAyuda"></ul>
   <canvas id="editor"></canvas>
-  <div id="ePaso1" class="fila"><button id="eCancelar">Cancelar</button><button id="eCompleta">Usar toda la imagen</button><button class="principal" id="eSeguir">Continuar</button></div>
+  <p class="msj" id="eLectura" role="status"></p>
+  <div id="ePaso1">
+    <div class="fila"><button id="eAuto">Buscar bordes</button><button id="eCompleta">Usar toda la foto</button></div>
+    <div class="fila"><button id="eCancelar">Cancelar</button><button class="principal" id="eSeguir">Continuar</button></div>
+  </div>
   <form id="ePaso2" hidden>
-    <div class="fila"><button type="button" id="eGirar">Girar 90°</button><button type="button" id="eVolver">Volver</button></div>
-    <p id="eLectura" role="status"></p>
-    <label>Códigos <select id="fTipo"><option value="num">Solo números</option><option value="alfa">Letras y números</option></select></label>
-    <label>Nombre del formato <input id="fNombre" required maxlength="40"></label>
-    <label>Características <textarea id="fDescripcion" rows="3"></textarea></label>
+    <div class="formas" id="eFormas" role="group" aria-label="Forma de la figura">
+      <button type="button" data-f="v"><i class="f-v"></i>Vertical</button>
+      <button type="button" data-f="h"><i class="f-h"></i>Horizontal</button>
+      <button type="button" data-f="c"><i class="f-c"></i>Cuadrada</button>
+    </div>
+    <div class="fila"><button type="button" id="eVolver">Volver</button><button type="button" id="eGirar">Girar</button></div>
+    <ul class="pasos" id="eLista"></ul>
+    <label class="campo">Códigos <select id="fTipo"><option value="num">Solo números</option><option value="alfa">Letras y números</option></select></label>
+    <label class="apilado">Nombre del formato <input id="fNombre" required maxlength="40"></label>
+    <label class="apilado">Características <textarea id="fDescripcion" rows="3"></textarea></label>
     <button class="principal ancho" id="eGuardar" disabled>Guardar formato</button>
   </form>
 </dialog>
-<script src="vision.js?v=2"></script>
-<script src="app.js?v=2"></script>
+
+<dialog id="dCantidad" class="glass">
+  <h2 id="qTitulo"></h2>
+  <div class="contador"><button id="qMenos" aria-label="Quitar una">−</button><output id="qValor">0</output><button id="qMas" aria-label="Agregar una">+</button></div>
+  <button class="principal ancho" id="qListo">Listo</button>
+</dialog>
+
+<dialog id="dTutorial" class="glass">
+  <div id="tEscena"></div>
+  <p class="etapa" id="tEtapa"></p>
+  <h2 id="tTitulo"></h2>
+  <p id="tTexto"></p>
+  <div class="puntitos" id="tPuntos"></div>
+  <div class="fila"><button id="tAtras">Saltar</button><button class="principal" id="tSiguiente">Siguiente</button></div>
+</dialog>
+<div id="aviso" class="glass msj" role="alert" hidden></div>
+
+<script src="vision.js?v=3"></script>
+<script src="plantillas.js?v=3"></script>
+<script src="tutorial.js?v=3"></script>
+<script src="app.js?v=3"></script>
 </body>
 </html>
