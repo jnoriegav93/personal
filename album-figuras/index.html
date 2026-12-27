@@ -1,0 +1,105 @@
+<!DOCTYPE html>
+<html lang="es">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<meta name="theme-color" content="#0d1512">
+<title>Álbum de figuras</title>
+<link rel="icon" href="icon.svg" type="image/svg+xml">
+<link rel="apple-touch-icon" href="icon.png">
+<link rel="stylesheet" href="style.css">
+</head>
+<body>
+<header>
+  <label for="selAlbum">Álbum</label>
+  <select id="selAlbum"></select>
+  <button id="btnAlbum">Editar</button>
+  <button id="btnNuevoAlbum">Nuevo</button>
+</header>
+
+<section id="vEscanear">
+  <div class="camara" id="camara">
+    <video id="video" playsinline muted></video>
+    <canvas id="capa"></canvas>
+    <div class="inicio" id="inicio">
+      <img class="logo" src="logo.svg" alt="Álbum de figuras">
+      <h1>Escanea el reverso</h1>
+      <p>Pon la figura sobre un fondo liso que contraste con ella. Todo se procesa en tu teléfono.</p>
+      <button class="principal" id="btnIniciar">Activar cámara</button>
+      <p class="error" id="error" role="alert"></p>
+    </div>
+    <div class="barra" id="barra" hidden>
+      <button id="btnPausa">Pausar</button>
+      <button id="btnGuia">Girar marco</button>
+      <button id="btnLuz" aria-pressed="false" hidden>Linterna</button>
+    </div>
+  </div>
+  <div class="cuerpo">
+    <div class="resultado" id="resultado">
+      <output id="codigo">—</output>
+      <div><strong id="veredicto">Sin lecturas</strong><span id="detalle"></span></div>
+      <button id="btnAccion" hidden></button>
+    </div>
+    <p id="estado" role="status">Cámara apagada</p>
+    <button class="principal ancho" id="btnRegistrar" hidden>Registrar este formato</button>
+    <div class="opciones">
+      <label>Al leer <select id="modo"><option value="agregar">Agregar al inventario</option><option value="consultar">Solo consultar</option></select></label>
+      <label>Formato <select id="selFormato"></select></label>
+    </div>
+  </div>
+</section>
+
+<section id="vInventario" class="cuerpo" hidden>
+  <div class="cifras" id="cifras"></div>
+  <div class="fila">
+    <select id="filtro" aria-label="Mostrar"><option value="todas">Todas</option><option value="faltan">Faltan</option><option value="repetidas">Repetidas</option></select>
+    <button id="btnCopiar">Copiar lista</button>
+  </div>
+  <div class="rejilla" id="rejilla"></div>
+  <form class="fila" id="fManual"><input id="manual" placeholder="Agregar código a mano" aria-label="Código" autocomplete="off"><button>Agregar</button></form>
+  <h2>Copia de seguridad</h2>
+  <p>Los datos viven solo en este navegador. Exporta una copia de vez en cuando.</p>
+  <div class="fila"><button id="btnExportar">Exportar</button><button id="btnImportar">Importar</button><input type="file" id="archivoCopia" accept=".json,application/json" hidden></div>
+</section>
+
+<section id="vFormatos" class="cuerpo" hidden>
+  <h2>Formatos del álbum</h2>
+  <p>Cada formato guarda cómo es un tipo de reverso: orientación, diseño y lugar del número.</p>
+  <ul id="listaFormatos"></ul>
+  <button class="principal ancho" id="btnSubir">Agregar desde una imagen</button>
+  <input type="file" id="archivoMuestra" accept="image/*" hidden>
+</section>
+
+<nav>
+  <button data-v="Escanear" aria-current="page">Escanear</button>
+  <button data-v="Inventario">Inventario</button>
+  <button data-v="Formatos">Formatos</button>
+</nav>
+
+<dialog id="dAlbum">
+  <form method="dialog" id="fAlbum">
+    <h2 id="tituloAlbum">Nuevo álbum</h2>
+    <label>Nombre <input id="aNombre" required maxlength="60"></label>
+    <label>Total de figuras numeradas <input id="aTotal" type="number" min="1" max="2000" inputmode="numeric" placeholder="Si no lo sabes, déjalo vacío"></label>
+    <div class="fila"><button type="button" id="aBorrar" class="peligro">Eliminar</button><button type="button" id="aCancelar">Cancelar</button><button class="principal">Guardar</button></div>
+  </form>
+</dialog>
+
+<dialog id="dFormato" class="grande">
+  <h2 id="eTitulo"></h2>
+  <p id="eAyuda"></p>
+  <canvas id="editor"></canvas>
+  <div id="ePaso1" class="fila"><button id="eCancelar">Cancelar</button><button id="eCompleta">Usar toda la imagen</button><button class="principal" id="eSeguir">Continuar</button></div>
+  <form id="ePaso2" hidden>
+    <div class="fila"><button type="button" id="eGirar">Girar 90°</button><button type="button" id="eVolver">Volver</button></div>
+    <p id="eLectura" role="status"></p>
+    <label>Códigos <select id="fTipo"><option value="num">Solo números</option><option value="alfa">Letras y números</option></select></label>
+    <label>Nombre del formato <input id="fNombre" required maxlength="40"></label>
+    <label>Características <textarea id="fDescripcion" rows="3"></textarea></label>
+    <button class="principal ancho" id="eGuardar" disabled>Guardar formato</button>
+  </form>
+</dialog>
+<script src="vision.js"></script>
+<script src="app.js"></script>
+</body>
+</html>
