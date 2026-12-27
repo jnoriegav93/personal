@@ -33,13 +33,19 @@ const Voz = (() => {
   // Escucha frase por frase y se reactiva sola hasta que se detiene.
   const API = globalThis.SpeechRecognition || globalThis.webkitSpeechRecognition;
   let r = null;
-  function iniciar({ alOir, alError, alCambiar }) {
+  function iniciar({ alOir, alParcial, alError, alCambiar }) {
     if (!API) return alError("Este navegador no permite dictar. Prueba con Chrome.");
     const idioma = /^es/i.test(navigator.language) ? navigator.language : "es-419";
     const este = r = new API();
-    let grave = false, inicio = 0;
-    Object.assign(este, { lang: idioma, continuous: false, interimResults: false, maxAlternatives: 1 });
-    este.onresult = e => alOir(e.results[e.results.length - 1][0].transcript);
+    let grave = false, inicio = 0, hecho = false;
+    Object.assign(este, { lang: idioma, continuous: false, interimResults: true, maxAlternatives: 1 });
+    este.onstart = () => { hecho = false; };
+    este.onresult = e => { // algunos teléfonos repiten el resultado final: se usa una sola vez por frase
+      if (hecho || r !== este) return;
+      const x = e.results[e.results.length - 1], t = x[0].transcript;
+      if (x.isFinal === false) return alParcial?.(t);
+      hecho = true; alOir(t);
+    };
     este.onerror = e => {
       if (e.error === "no-speech" || e.error === "aborted") return;
       grave = true;

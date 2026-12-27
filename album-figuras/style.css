@@ -160,3 +160,57 @@ dialog .ancho{margin-top:10px}h3{font-size:1rem;margin:16px 0 6px}
 .fichas{display:flex;flex-wrap:wrap;gap:6px;max-height:26dvh;overflow:auto}.fichas p{margin:0}
 .fichas button{min-width:52px;padding:0 8px;font-variant-numeric:tabular-nums}.fichas button[aria-pressed=true]{background:#16a34a;border-color:var(--ok);color:#fff}
 #cTexto{font-size:.93rem}.campo input{width:96px}
+
+/* Barra inferior */
+nav{--i:0;display:grid;grid-template-columns:repeat(5,1fr);gap:0;padding:6px 8px;border-radius:34px;height:74px;background:#1a2147d9;overflow:visible}
+body{padding-bottom:calc(108px + env(safe-area-inset-bottom))}
+nav button{position:relative;height:62px;min-height:0;padding:0;display:flex;flex-direction:column;align-items:center;justify-content:center;gap:4px;font-size:.78rem;border-radius:24px;transition:color .25s}
+nav button:active{background:none}
+nav button[aria-current]{background:none}
+svg.x,nav svg,.hoja svg,.micro svg{width:25px;height:25px;fill:none;stroke:currentColor;stroke-width:1.7;stroke-linecap:round;stroke-linejoin:round}
+nav svg{transition:transform .35s cubic-bezier(.3,1.7,.5,1)}
+nav .r{transition:fill .25s}nav .l{transition:stroke .25s}
+nav [aria-current] svg{transform:translateY(-2px) scale(1.12);animation:salto .5s cubic-bezier(.3,1.6,.5,1)}
+nav [aria-current] .r{fill:currentColor}nav [aria-current] .l{stroke:#2a3468}
+nav [data-v]:active svg{transform:scale(.85)}
+.burbuja{position:absolute;left:8px;top:6px;width:calc((100% - 16px)/5);height:62px;border-radius:26px;background:rgba(255,255,255,.17);transform:translateX(calc(var(--i)*100%));transition:transform .45s cubic-bezier(.3,1.35,.45,1);pointer-events:none}
+@keyframes salto{0%{transform:translateY(0) scale(.8)}55%{transform:translateY(-6px) scale(1.2)}100%{transform:translateY(-2px) scale(1.12)}}
+#btnMas{justify-self:center;align-self:center;width:64px;height:64px;border-radius:50%;background:#fff;color:#0b1026;box-shadow:0 8px 22px #0008;margin-top:-22px;transition:transform .3s cubic-bezier(.3,1.6,.5,1),background .25s,color .25s}
+#btnMas::before{content:"";position:absolute;inset:0;border-radius:50%;border:2px solid #fff;opacity:0;animation:onda 3.2s ease-out infinite}
+#btnMas svg{width:30px;height:30px;stroke-width:2.2}
+#btnMas:active{transform:scale(.88)}
+#btnMas.abierto{background:var(--accion);color:#fff}#btnMas.abierto svg{transform:rotate(135deg)}#btnMas.abierto::before{animation:none}
+@keyframes onda{0%{transform:scale(1);opacity:.6}45%,100%{transform:scale(1.45);opacity:0}}
+/* Hoja del botón + */
+.hoja{margin:auto auto calc(118px + env(safe-area-inset-bottom));border-radius:28px;background:#1b2350f2}
+.hoja[open]{animation:sube .35s cubic-bezier(.2,1.2,.4,1)}
+.hoja::backdrop{backdrop-filter:none;-webkit-backdrop-filter:none;background:#020617a6}
+.hoja p{margin:0 0 8px}
+.hoja button{display:flex;align-items:center;gap:14px;width:100%;min-height:66px;margin-top:8px;text-align:left;border-radius:20px;white-space:normal;animation:entra .4s cubic-bezier(.2,1.2,.4,1) both}
+.hoja button:nth-of-type(1){animation-delay:.05s}.hoja button:nth-of-type(2){animation-delay:.11s}.hoja button:nth-of-type(3){animation-delay:.17s}
+.hoja svg{flex:none;width:30px;height:30px}.hoja b,.hoja small{display:block}.hoja small{color:var(--suave)}
+@keyframes sube{from{transform:translateY(60px) scale(.92);opacity:0}}
+@keyframes entra{from{transform:translateY(22px);opacity:0}}
+/* Dictado */
+#dEscucha{text-align:center}#dEscucha .msj,#dEscucha h3{text-align:left}
+.micro{position:relative;width:104px;height:104px;margin:30px auto 24px;border-radius:50%;background:#dc2626;display:grid;place-items:center;transition:background .25s}
+.micro i{position:absolute;inset:0;border-radius:50%;border:2px solid #fca5a5;animation:onda 2.1s ease-out infinite}.micro i:nth-child(2){animation-delay:.7s}.micro i:nth-child(3){animation-delay:1.4s}
+.micro.oye{animation:late .5s ease-in-out infinite alternate}.micro.oye i{animation-duration:1.1s}
+.micro span{grid-area:1/1;transition:transform .3s,opacity .3s;display:grid}.micro svg{width:52px;height:52px}
+.m-lapiz{opacity:0;transform:scale(.4) rotate(-40deg)}
+.micro.anota{background:#16a34a;animation:none}.micro.anota i{border-color:var(--ok)}
+.micro.anota .m-mic{opacity:0;transform:scale(.4)}.micro.anota .m-lapiz{opacity:1;transform:none;animation:escribe .35s ease-in-out 3 alternate}
+@keyframes late{to{transform:scale(1.08)}}@keyframes escribe{from{transform:translate(-5px,3px) rotate(-8deg)}to{transform:translate(6px,-1px) rotate(5deg)}}
+.oido{min-height:2.9em;margin:0;font-size:1.3rem;line-height:1.3;color:#fff;overflow-wrap:anywhere;display:grid;place-items:center}
+.oido:empty::before{content:"…";color:var(--suave)}
+.notas{list-style:none;display:flex;flex-wrap:wrap;gap:8px;min-height:46px;max-height:22dvh;overflow:auto;margin:0;padding:2px}
+.notas li{padding:8px 14px;border-radius:14px;font-weight:700;background:#16a34a73;border:1px solid var(--ok);font-variant-numeric:tabular-nums}.notas .rep{background:#6366f159;border-color:var(--rep)}
+.notas .entra{animation:nota .45s cubic-bezier(.3,1.6,.5,1)}@keyframes nota{from{transform:translateY(-26px) scale(.3);opacity:0}}
+/* Indicadores */
+.avance{display:flex;align-items:center;gap:16px}.avance p{margin:0}
+#aro{width:104px;flex:none}#aro circle{fill:none;stroke:#facc1540;stroke-width:12}#aro .v{stroke:var(--ok);stroke-linecap:round;stroke-dasharray:100;transform:rotate(-90deg);transform-origin:center;transition:stroke-dashoffset .9s ease-out}
+#aro text{fill:#fff;font-size:24px;font-weight:700}
+.kpis{display:grid;grid-template-columns:repeat(3,1fr);gap:8px;margin-top:14px}
+.kpis div{padding:10px;border-radius:16px;background:rgba(255,255,255,.07);border:1px solid var(--borde)}.kpis b{display:block;font-size:1.45rem;line-height:1.15;font-variant-numeric:tabular-nums}.kpis span{font-size:.82rem;color:var(--suave);line-height:1.2;display:block}
+.medidor{display:flex;align-items:center;gap:10px}.medidor .progreso{flex:1}.medidor b{font-size:.95rem;font-variant-numeric:tabular-nums}.progreso i{transition:width .7s ease-out}
+@media (prefers-reduced-motion:reduce){nav *,.hoja,.hoja *,.micro,.micro *,.notas *{animation:none!important;transition:none!important}}

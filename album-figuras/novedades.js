@@ -1,5 +1,11 @@
-const VERSION = "1227.164";
+const VERSION = "1227.17";
 const NOVEDADES = [
+  { v: "1227.17", cambios: [
+    "Barra inferior nueva, animada y con iconos.",
+    "Botón + para elegir cómo agregar: escanear, dictar o registrar a mano.",
+    "Al dictar ves un micrófono animado, lo que se va escuchando y cada número anotado.",
+    "Inicio con indicadores: avance, faltantes, repetidas, nuevas de la semana y más.",
+    "Porcentaje de avance en Inicio y en Biblioteca." ] },
   { v: "1227.164", cambios: [
     "Instala la app en tu teléfono y úsala sin internet.",
     "Varias a la vez: extiende las figuras en la mesa y léelas juntas.",
