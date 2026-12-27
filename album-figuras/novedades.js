@@ -1,0 +1,20 @@
+const VERSION = "1227.16";
+const NOVEDADES = [
+  { v: "1227.16", cambios: [
+    "Pantalla de inicio con todos tus álbumes y su avance.",
+    "Catálogo: agrega un álbum que la app ya conoce, o registra uno nuevo.",
+    "Agregar a mano desde Escanear, con cantidad, para números que no se ven bien.",
+    "Registro por voz: actívalo en cada álbum y dicta los números.",
+    "Vaciar la biblioteca de un álbum, con advertencia y copia previa.",
+    "Flash: busca otra cámara que lo permita y, si no hay, muestra una guía animada.",
+    "Pausar ahora apaga la cámara y ahorra batería." ] },
+  { v: "1227.15", cambios: [
+    "Lector de números más rápido, que tolera imágenes borrosas y poca luz.",
+    "Zoom para leer desde más lejos y con mejor enfoque.",
+    "Lista temporal: revisas lo escaneado antes de agregarlo a la biblioteca.",
+    "Pantalla de inicio animada." ] },
+  { v: "Anteriores", cambios: [
+    "Formatos horizontal y vertical de Los Caballeros del Zodiaco incluidos.",
+    "Colores de estado: amarillo falta, rojo error, verde correcto.",
+    "Tutorial animado y estilo glass." ] }
+];

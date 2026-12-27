@@ -12,8 +12,8 @@ const Tutorial = (() => {
     @media (prefers-reduced-motion:reduce){#tEscena svg *{animation-play-state:paused!important;animation-delay:-4.2s!important}}
   </style>${cuerpo}</svg>`;
 
-  const pasos = [
-    { t: "Crea tu álbum", p: "Toca <b>Nuevo</b> (o <b>+ Nuevo álbum</b> en la lista de arriba), escribe el nombre y el <b>total de figuras</b>. Si es Los Caballeros del Zodiaco, los formatos horizontal y vertical ya vienen incluidos.",
+  const general = [
+    { t: "Crea tu álbum", p: "En <b>Inicio</b>, agrega un álbum del catálogo, como Los Caballeros del Zodiaco, que ya trae sus formatos. O <b>registra uno nuevo</b> con su nombre y <b>total de figuras</b>.",
       d: "Un álbum cuyas casillas se van llenando",
       e: () => svg(`.c{opacity:0;anim:c1}.a2{animation-delay:.35s!important}.a3{animation-delay:.7s!important}.a4{animation-delay:1.05s!important}.a5{animation-delay:1.4s!important}@k c1{0%,12%{opacity:0}20%,90%{opacity:1}100%{opacity:0}}`,
         `<rect x="50" y="25" width="220" height="180" rx="14" fill="#3b4aa8"/><path d="M160 25v180" stroke="#2a3680" stroke-width="4"/>` +
@@ -41,18 +41,36 @@ const Tutorial = (() => {
         [[FALTA, "!", "Falta: acerca la figura", "#3d3410"], [ERR, "✕", "Error: formato no guardado", "#4a1a24"], [OK, "✓", "Correcto: número leído", "#14402a"]].map(([c, s, t, f], i) => `<g class="p p${i + 1}"><rect x="24" y="${24 + i * 64}" width="272" height="50" rx="16" fill="${f}" stroke="${c}" stroke-width="2"/><circle cx="52" cy="${49 + i * 64}" r="13" fill="${c}"/><text x="52" y="${54 + i * 64}" text-anchor="middle" font-size="15" font-weight="800" fill="#0a0f24">${s}</text><text x="76" y="${54 + i * 64}" font-size="15" fill="#fff">${t}</text></g>`).join("")) }
   ];
 
+  const tel = `<rect x="104" y="12" width="112" height="206" rx="16" fill="#0a0f24" stroke="#fff" stroke-width="3"/>`;
+  const linterna = c => `<path d="M-7 -12h14v5l-4 6v13h-6v-13l-4 -6z" fill="${c}"/>`;
+  const flash = [
+    { t: "Prueba primero en Chrome", p: "El flash solo se puede encender desde algunos navegadores. En Android abre esta página en <b>Chrome</b>, activa la cámara y toca <b>Flash</b>. En iPhone puede no estar disponible.",
+      d: "Un dedo toca el botón Flash dentro de la página",
+      e: () => svg(`.d{anim:d}.f{anim:f}.y{anim:y}@k d{0%,15%{transform:translate(250px,215px)}40%{transform:translate(160px,186px)}46%{transform:translate(160px,186px) scale(.8)}52%,90%{transform:translate(160px,186px)}100%{transform:translate(250px,215px)}}@k f{0%,46%{opacity:0}52%,94%{opacity:1}100%{opacity:0}}@k y{0%,46%{opacity:0}52%,94%{opacity:.35}100%{opacity:0}}`,
+        `${tel}<g transform="translate(160 96) scale(.75)">${dorso(100, 136, 24)}</g><rect class="y" x="107" y="15" width="106" height="200" rx="14" fill="#fff6c2"/><rect x="126" y="172" width="68" height="28" rx="14" fill="#2a3360" stroke="#fff8"/><rect class="f" x="126" y="172" width="68" height="28" rx="14" fill="${FALTA}"/><text x="160" y="191" text-anchor="middle" font-size="14" font-weight="700" fill="#fff">Flash</text><text class="f" x="160" y="191" text-anchor="middle" font-size="14" font-weight="700" fill="#1b1600">Flash</text>${dedo("d")}`) },
+    { t: "Usa la linterna del teléfono", p: "Toca <b>Pausar</b>, desliza desde arriba el panel rápido y toca <b>Linterna</b>. Luego toca <b>Reanudar</b>. En muchos Android se apaga al abrir la cámara; si te pasa, usa el siguiente paso.",
+      d: "Un dedo desliza el panel rápido hacia abajo y toca la linterna",
+      e: () => svg(`.pn{anim:pn}.d{anim:d}.on{anim:on}@k pn{0%,12%{transform:translateY(-130px)}34%,92%{transform:none}100%{transform:translateY(-130px)}}@k d{0%,12%{transform:translate(160px,24px)}34%{transform:translate(160px,140px)}52%{transform:translate(133px,62px)}58%{transform:translate(133px,62px) scale(.8)}64%,92%{transform:translate(133px,62px)}100%{transform:translate(160px,24px)}}@k on{0%,58%{opacity:0}64%,92%{opacity:1}100%{opacity:0}}`,
+        `<clipPath id="cp"><rect x="106" y="14" width="108" height="202" rx="14"/></clipPath>${tel}<g clip-path="url(#cp)"><g transform="translate(160 150) scale(.6)">${dorso(100, 136, 24)}</g><g class="pn"><rect x="106" y="14" width="108" height="122" fill="#2a3360"/>${[[133, 62], [187, 62], [133, 106], [187, 106]].map(([x, y]) => `<circle cx="${x}" cy="${y}" r="17" fill="#fff2"/>`).join("")}<g transform="translate(133 62)">${linterna("#fff")}</g><g class="on" transform="translate(133 62)"><circle r="17" fill="${FALTA}"/>${linterna("#1b1600")}</g></g></g>${dedo("d")}`) },
+    { t: "Ilumina desde un lado", p: "Una lámpara o la linterna de otro teléfono funciona igual de bien. Ponla <b>a un lado</b>, no de frente: así no deja brillo sobre el número. La app también lee con poca luz.",
+      d: "Una lámpara ilumina la figura desde un lado y el número pasa a verde",
+      e: () => svg(`.lz{anim:lz}.g{anim:g}@k lz{0%,18%{opacity:0}30%,92%{opacity:.55}100%{opacity:0}}@k g{0%,45%{opacity:0}54%,92%{opacity:1}100%{opacity:0}}`,
+        `<path d="M20 215H300" stroke="#fff4" stroke-width="3"/><path d="M40 214h44M62 214V120L92 74" fill="none" stroke="#c3cbe0" stroke-width="6" stroke-linecap="round" stroke-linejoin="round"/><path d="M78 62l34 26 6-24-20-16z" fill="#8f99ff"/><path class="lz" d="M112 86L118 66L262 60L250 206L140 206z" fill="#fff1a8"/><g transform="translate(205 128)">${dorso(108, 150, 24)}<circle class="g" r="23" fill="none" stroke="${OK}" stroke-width="5"/></g>`) }
+  ];
+
   const $ = id => document.getElementById(id);
+  let pasos = general;
   let n = 0;
   function ver(i) {
     n = i; const p = pasos[i], fin = i === pasos.length - 1;
     $("tEscena").innerHTML = (desc = p.d, p.e()); $("tEtapa").textContent = `Paso ${i + 1} de ${pasos.length}`;
     $("tTitulo").textContent = p.t; $("tTexto").innerHTML = p.p;
-    $("tAtras").textContent = i ? "Atrás" : "Saltar"; $("tSiguiente").textContent = fin ? "Empezar" : "Siguiente";
+    $("tAtras").textContent = i ? "Atrás" : "Saltar"; $("tSiguiente").textContent = fin ? (pasos === flash ? "Entendido" : "Empezar") : "Siguiente";
     $("tPuntos").replaceChildren(...pasos.map((_, j) => Object.assign(document.createElement("i"), { className: j === i ? "aqui" : "" })));
     $("dTutorial").scrollTop = 0;
   }
   $("tAtras").onclick = () => n ? ver(n - 1) : $("dTutorial").close();
   $("tSiguiente").onclick = () => n < pasos.length - 1 ? ver(n + 1) : $("dTutorial").close();
   $("dTutorial").addEventListener("close", () => { $("tEscena").innerHTML = ""; });
-  return { abrir() { ver(0); $("dTutorial").showModal(); } };
+  return { abrir(guia) { pasos = guia === "flash" ? flash : general; ver(0); $("dTutorial").showModal(); } };
 })();

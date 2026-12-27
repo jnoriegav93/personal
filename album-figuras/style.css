@@ -131,3 +131,22 @@ td{padding:4px 6px;border-top:1px solid var(--borde)}td:first-child{color:var(--
 @keyframes s-ver{from{opacity:0}}
 @media (prefers-reduced-motion:reduce){#splash *{animation:none!important}}
 .version{text-align:center;font-size:.85rem;margin:18px 0 6px}
+
+/* Inicio */
+.portada{display:flex;align-items:center;justify-content:space-between;gap:12px;padding:10px 6px}.portada img{width:min(230px,66%);height:auto}
+.albumes{list-style:none;margin:8px 0;padding:0}
+.albumes li{display:flex;align-items:center;gap:10px;margin:8px 0;padding:12px;border:1px solid var(--borde);border-radius:16px;background:rgba(255,255,255,.06)}
+.albumes li>div{flex:1;min-width:0}.albumes strong{display:block;overflow-wrap:anywhere}.albumes small{display:block;color:var(--suave);margin:2px 0 6px;font-size:.88rem}
+.albumes .progreso{height:6px}
+.pieVersion{display:flex;align-items:center;justify-content:space-between;gap:10px}.pieVersion b{font-variant-numeric:tabular-nums}
+#btnNovedades{position:relative}#puntoNuevo{position:absolute;top:-4px;right:-4px;width:14px;height:14px;border-radius:50%;background:var(--ok);border:2px solid #10162f}
+#nLista h3{margin:14px 0 4px;font-size:1rem}#nLista .actual{color:var(--ok)}
+.interruptor{display:flex;align-items:center;justify-content:space-between;gap:14px;min-height:48px;margin:10px 0}.interruptor small{display:block;color:var(--suave)}
+.interruptor input{appearance:none;-webkit-appearance:none;flex:none;width:52px;min-height:30px;height:30px;padding:0;border-radius:30px;position:relative;transition:background .2s;cursor:pointer}
+.interruptor input::after{content:"";position:absolute;left:3px;top:3px;width:22px;height:22px;border-radius:50%;background:#fff;transition:transform .2s}
+.interruptor input:checked{background:#16a34a}.interruptor input:checked::after{transform:translateX(22px)}
+#btnVoz[aria-pressed=true]{background:#dc2626;border-color:#fca5a5;color:#fff;font-weight:600}
+.centro{text-align:center;margin:0}
+nav button{padding:0 4px;font-size:.93rem}
+#mNumero{font-size:1.5rem;font-weight:700;height:56px}
+#catalogo button:disabled{opacity:1;background:none;border-color:transparent;padding:0 4px}

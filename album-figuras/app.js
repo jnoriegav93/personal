@@ -155,9 +155,12 @@ const video = $("video"), capa = $("capa");
 let flujo, audio, activo = false, enBucle = false, luz = false, formaGuia = "v", capturando = false, dudaDesde = 0, sinNumeroDesde = 0, lugar = null, ultimaMuestra = null;
 let candidato = "", iguales = 0, contado = "", vistoEn = 0, ultimoFormato = "";
 
-async function abrirCamara() {
+async function abrirCamara(camara) {
   if (!navigator.mediaDevices?.getUserMedia) throw new Error("Este navegador no permite usar la cámara. Abre la página con HTTPS en Chrome o Safari.");
-  flujo = await navigator.mediaDevices.getUserMedia({ audio: false, video: { facingMode: { ideal: "environment" }, width: { ideal: 1920 }, height: { ideal: 1080 } } });
+  const pedir = cual => navigator.mediaDevices.getUserMedia({ audio: false, video: { ...cual, width: { ideal: 1920 }, height: { ideal: 1080 } } });
+  const trasera = { facingMode: { ideal: "environment" } }, id = camara ?? bd.camara;
+  try { flujo = await pedir(id ? { deviceId: { exact: id } } : trasera); }
+  catch (e) { if (!id || e.name === "NotAllowedError") throw e; delete bd.camara; flujo = await pedir(trasera); }
   video.srcObject = flujo;
   await video.play();
   const pista = flujo.getVideoTracks()[0], cap = pista.getCapabilities?.() ?? {};
@@ -285,12 +288,13 @@ async function leerCuadro() {
    Lo escaneado espera aquí hasta que la persona lo agrega a la biblioteca o lo limpia. */
 const contar = (n, r) => `${n} ${n === 1 ? "nueva" : "nuevas"}, ${r} ${r === 1 ? "repetida" : "repetidas"}`;
 const temporal = () => album() ? album().temporal ??= [] : [];
-function aceptar(codigo) {
-  const previas = cantidad(codigo) + temporal().filter(x => x.c === codigo).length;
-  temporal().unshift({ c: codigo, id: nuevoId() }); guardar();
+const enLista = c => temporal().filter(x => x.c === c).reduce((s, x) => s + (x.n ?? 1), 0);
+function aceptar(codigo, n = 1) {
+  const previas = cantidad(codigo) + enLista(codigo);
+  temporal().unshift({ c: codigo, n, id: nuevoId() }); guardar();
   $("resultado").className = "glass tarjeta resultado " + (previas ? "repetida" : "nueva");
   $("codigo").textContent = codigo;
-  $("veredicto").textContent = previas ? "Repetida" : "Nueva";
+  $("veredicto").textContent = (previas ? "Repetida" : "Nueva") + (n > 1 ? ` ×${n}` : "");
   $("detalle").textContent = previas ? `Ya tenías ${previas}. En la lista` : "No la tenías. En la lista";
   navigator.vibrate?.(previas ? [50, 60, 50] : 80);
   if (audio) (previas ? [420, 420] : [1100]).forEach((f, i) => {
@@ -299,29 +303,32 @@ function aceptar(codigo) {
   });
   pintarTemporal();
 }
+function resumir(l) { // cuántas son nuevas, en el orden en que se leyeron
+  const vistos = {}, nueva = {};
+  let n = 0, total = 0;
+  for (const x of [...l].reverse()) { const v = vistos[x.c] ?? cantidad(x.c); nueva[x.id] = v === 0; if (!v) n++; vistos[x.c] = v + (x.n ?? 1); total += x.n ?? 1; }
+  return { nueva, n, total, r: total - n };
+}
 function pintarTemporal() {
-  const l = temporal(), vistos = {}, nueva = {};
-  for (const x of [...l].reverse()) { vistos[x.c] = (vistos[x.c] ?? cantidad(x.c)) + 1; nueva[x.id] = vistos[x.c] === 1; }
-  const n = l.filter(x => nueva[x.id]).length;
-  $("tTotal").textContent = l.length; $("tResumen").textContent = l.length ? contar(n, l.length - n) : "Lo que escanees aparecerá aquí";
+  const l = temporal(), { nueva, n, total, r } = resumir(l);
+  $("tTotal").textContent = total; $("tResumen").textContent = l.length ? contar(n, r) : "Lo que escanees, escribas o dictes aparecerá aquí";
   $("tabla").hidden = $("tAcciones").hidden = !l.length;
   $("tFilas").replaceChildren(...l.map((x, i) => {
     const quitar = crear("button", { textContent: "✕", className: "redondo", ariaLabel: `Quitar ${x.c}` });
     quitar.onclick = () => { album().temporal = l.filter(y => y !== x); guardar(); pintarTemporal(); };
-    return crear("tr", {}, crear("td", { textContent: l.length - i }), crear("td", {}, crear("b", { textContent: x.c })),
+    return crear("tr", {}, crear("td", { textContent: l.length - i }), crear("td", {}, crear("b", { textContent: x.c }), x.n > 1 ? ` ×${x.n}` : ""),
       crear("td", { className: nueva[x.id] ? "t-ok" : "t-rep", textContent: nueva[x.id] ? "✓ Nueva" : "Repetida" }), crear("td", {}, quitar));
   }));
 }
 $("tAgregar").onclick = () => {
-  const l = temporal(), inv = album().inventario;
-  let n = 0;
-  for (const { c } of l) { if (!inv[c]) n++; inv[c] = (inv[c] ?? 0) + 1; }
+  const l = temporal(), inv = album().inventario, { n, r } = resumir(l);
+  for (const x of l) inv[x.c] = (inv[x.c] ?? 0) + (x.n ?? 1);
   album().temporal = [];
   if (!guardar()) return;
-  limpiarResultado(); pintar(); avisar(`Agregado a la biblioteca: ${contar(n, l.length - n)}`, "ok");
+  limpiarResultado(); pintar(); avisar(`Agregado a la biblioteca: ${contar(n, r)}`, "ok");
 };
 $("tLimpiar").onclick = () => {
-  if (!confirm(`¿Limpiar la lista de ${temporal().length} figuras escaneadas? No se agregarán a la biblioteca.`)) return;
+  if (!confirm(`¿Limpiar la lista de ${$("tTotal").textContent} figuras? No se agregarán a la biblioteca.`)) return;
   album().temporal = []; guardar(); limpiarResultado(); pintarTemporal();
 };
 function limpiarResultado() {
@@ -364,7 +371,7 @@ $("btnIniciar").onclick = async () => {
   } catch (e) { console.error(e); cerrarCamara(); $("error").textContent = mensajeError(e); decir("Falta activar la cámara"); }
   finally { b.disabled = false; b.textContent = "Activar cámara"; }
 };
-$("btnPausa").onclick = () => activo ? pausar() : reanudar();
+$("btnPausa").onclick = () => { if (!activo) return reanudar(); pausar(); cerrarCamara(); luz = false; $("btnLuz").setAttribute("aria-pressed", "false"); };
 function elegirForma(f) { formaGuia = f; document.querySelectorAll("#formas button").forEach(b => b.setAttribute("aria-pressed", b.dataset.f === f)); }
 document.querySelectorAll("#formas button").forEach(b => b.onclick = () => elegirForma(b.dataset.f));
 
@@ -377,15 +384,43 @@ $("btnConCamara").onclick = () => {
   entrarCaptura(); irA("Escanear");
   if ($("inicio").hidden) reanudar(); else $("btnIniciar").click();
 };
+// Enciende o apaga el flash y comprueba que de verdad respondió.
+async function ponerFlash(si) {
+  const pista = flujo?.getVideoTracks()[0], cap = pista?.getCapabilities?.() ?? {};
+  if (!pista) return false;
+  try { await pista.applyConstraints({ advanced: [{ torch: si }] }); } catch { return false; }
+  if (!cap.torch && pista.getSettings?.().torch !== si) return false;
+  luz = si; $("btnLuz").setAttribute("aria-pressed", si);
+  return true;
+}
+// Algunos teléfonos tienen varias cámaras traseras y solo una maneja el flash.
+async function buscarCamaraConFlash() {
+  const actual = flujo.getVideoTracks()[0].getSettings?.().deviceId;
+  const otras = (await navigator.mediaDevices.enumerateDevices?.() ?? []).filter(d => d.kind === "videoinput" && d.deviceId && d.deviceId !== actual && !/front|frontal|user|selfie/i.test(d.label));
+  for (const d of otras) {
+    cerrarCamara();
+    try {
+      await abrirCamara(d.deviceId); await new Promise(r => setTimeout(r, 500));
+      if (await ponerFlash(true)) { bd.camara = d.deviceId; guardar(); return true; }
+    } catch (e) { console.error(e); }
+  }
+  if (otras.length) { cerrarCamara(); await abrirCamara(actual); }
+  return false;
+}
+let buscoFlash = false;
 $("btnLuz").onclick = async () => {
-  const pista = flujo?.getVideoTracks()[0];
-  if (!pista) return avisar("Falta activar la cámara", "falta");
+  if (!flujo) return avisar("Falta activar la cámara", "falta");
+  const b = $("btnLuz"); b.disabled = true;
   try {
-    await pista.applyConstraints({ advanced: [bd.zoom && !$("zooms").hidden ? { torch: !luz, zoom: bd.zoom } : { torch: !luz }] });
-    // Algunos navegadores aceptan la orden sin tener flash: se comprueba.
-    if (!luz && !pista.getCapabilities?.().torch && !pista.getSettings?.().torch) throw 0;
-    luz = !luz; $("btnLuz").setAttribute("aria-pressed", luz);
-  } catch { avisar("Este navegador o cámara no permite encender el flash. En Android, prueba con Chrome."); }
+    if (await ponerFlash(!luz)) return;
+    if (!luz && !buscoFlash) {
+      buscoFlash = true; const seguia = activo; activo = false; decir("Buscando una cámara con flash…");
+      let bien = false;
+      try { bien = await buscarCamaraConFlash(); } finally { if (seguia) await reanudar(); }
+      if (bien) return;
+    }
+    Tutorial.abrir("flash");
+  } finally { b.disabled = false; }
 };
 let volver = false;
 document.addEventListener("visibilitychange", () => {
@@ -564,11 +599,11 @@ $("archivoMuestra").onchange = async e => {
 
 /* ---------- Álbumes ---------- */
 let editando = null;
-function editarAlbum(a) {
+function editarAlbum(a, nombre) {
   editando = a;
   $("tituloAlbum").textContent = a ? "Editar álbum" : "Nuevo álbum";
-  $("aNombre").value = a?.nombre ?? (bd.albumes.length ? "" : "Los Caballeros del Zodiaco");
-  $("aTotal").value = a?.total ?? ""; $("aBorrar").hidden = !a; mirarAlbum();
+  $("aNombre").value = a?.nombre ?? nombre ?? "";
+  $("aTotal").value = a?.total ?? ""; $("aVoz").checked = !!a?.voz; $("aBorrar").hidden = !a; mirarAlbum();
   $("dAlbum").showModal();
 }
 const mirarAlbum = () => { $("aIncluidos").hidden = !plantillaDe($("aNombre").value); $("aSinTotal").hidden = !!$("aTotal").value; };
@@ -577,7 +612,10 @@ $("fAlbum").onsubmit = () => {
   const nombre = $("aNombre").value.trim() || "Sin nombre", total = +$("aTotal").value || null;
   if (editando) Object.assign(editando, { nombre, total });
   else { const a = { id: nuevoId(), nombre, total, formatos: [], inventario: {} }; bd.albumes.push(a); bd.activo = a.id; limpiarResultado(); }
-  incluirPlantilla(album()); guardar(); pintar();
+  const nuevo = !editando; if (nuevo) editando = album();
+  editando.voz = $("aVoz").checked; if (!editando.voz) Voz.detener(vozCambio);
+  incluirPlantilla(editando); guardar(); pintar();
+  if (nuevo) irA("Escanear");
 };
 $("aCancelar").onclick = () => $("dAlbum").close();
 $("aBorrar").onclick = () => {
@@ -587,7 +625,7 @@ $("aBorrar").onclick = () => {
 };
 $("btnNuevoAlbum").onclick = () => editarAlbum(null);
 $("btnAlbum").onclick = () => editarAlbum(album());
-$("selAlbum").onchange = e => { if (e.target.value === "nuevo") { pintar(); return editarAlbum(null); } bd.activo = e.target.value; guardar(); limpiarResultado(); pintar(); };
+$("selAlbum").onchange = e => { if (e.target.value === "nuevo") { pintar(); return editarAlbum(null); } bd.activo = e.target.value; Voz.detener(vozCambio); guardar(); limpiarResultado(); pintar(); };
 
 /* ---------- Vistas ---------- */
 const orden = (a, b) => a.localeCompare(b, "es", { numeric: true });
@@ -636,10 +674,10 @@ function pintar() {
     estado("Falta activar la cámara", false));
   const p = a && plantillaDe(a.nombre);
   $("btnRestaurar").hidden = !p || p.formatos.every(f => a.formatos.some(x => x.id === f.id));
-  pintarInventario(); pintarTemporal();
+  pintarInventario(); pintarTemporal(); pintarInicio();
 }
 $("btnRestaurar").onclick = () => { incluirPlantilla(album(), true); guardar(); pintar(); };
-$("btnAyuda").onclick = () => Tutorial.abrir();
+$("btnAyuda").onclick = $("btnAyuda2").onclick = () => Tutorial.abrir();
 $("dTutorial").addEventListener("close", () => { bd.visto = true; guardar(); });
 $("qListo").onclick = () => $("dCantidad").close();
 $("filtro").onchange = pintarInventario;
@@ -663,11 +701,105 @@ $("fManual").onsubmit = e => {
 };
 function irA(vista) {
   document.querySelectorAll("nav button").forEach(x => x.dataset.v === vista ? x.setAttribute("aria-current", "page") : x.removeAttribute("aria-current"));
-  for (const v of ["Escanear", "Inventario", "Formatos"]) $("v" + v).hidden = v !== vista;
-  if (vista !== "Escanear") { if (activo) pausar(); salirCaptura(); }
+  for (const v of ["Inicio", "Escanear", "Inventario", "Formatos"]) $("v" + v).hidden = v !== vista;
+  $("cabecera").hidden = vista === "Inicio";
+  if (vista !== "Escanear") { if (activo) pausar(); cerrarCamara(); salirCaptura(); Voz.detener(vozCambio); }
   scrollTo(0, 0);
 }
 document.querySelectorAll("nav button").forEach(b => b.onclick = () => irA(b.dataset.v));
+
+/* ---------- Inicio ---------- */
+function pintarInicio() {
+  $("sinAlbumes").hidden = bd.albumes.length > 0;
+  $("misAlbumes").replaceChildren(...bd.albumes.map(a => {
+    const n = Object.keys(a.inventario).length, abrir = crear("button", { className: a === album() ? "principal" : "", textContent: "Abrir", ariaLabel: `Abrir ${a.nombre}` });
+    abrir.onclick = () => { if (bd.activo !== a.id) { bd.activo = a.id; guardar(); limpiarResultado(); pintar(); } irA("Escanear"); };
+    const barra = crear("div", { className: "progreso" }, crear("i")); barra.firstChild.style.width = a.total ? `${Math.min(100, n / a.total * 100)}%` : "0";
+    const p = (a.temporal ?? []).length;
+    return crear("li", {}, crear("div", {}, crear("strong", { textContent: a.nombre }), crear("small", { textContent: (a.total ? `${n} de ${a.total} figuras` : `${n} figuras. Falta el total`) + (p ? `. ${p} sin agregar` : "") }), ...(a.total ? [barra] : [])), abrir);
+  }));
+  $("catalogo").replaceChildren(...PLANTILLAS.map(p => {
+    const ya = bd.albumes.some(a => a.plantilla === p.id), b = crear("button", { textContent: ya ? "✓ Agregado" : "Agregar", className: ya ? "t-ok" : "principal", disabled: ya });
+    b.onclick = () => editarAlbum(null, p.nombre);
+    return crear("li", {}, crear("div", {}, crear("strong", { textContent: p.nombre }), crear("small", { textContent: `${p.formatos.length} formatos incluidos` })), b);
+  }));
+  $("puntoNuevo").hidden = bd.novedades === VERSION;
+}
+$("btnRegistrarAlbum").onclick = () => editarAlbum(null);
+document.querySelectorAll(".numVersion").forEach(e => e.textContent = VERSION);
+$("btnNovedades").onclick = () => {
+  $("nLista").replaceChildren(...NOVEDADES.flatMap((x, i) => [crear("h3", { className: i ? "" : "actual", textContent: /^\d/.test(x.v) ? `Versión ${x.v}${i ? "" : " (actual)"}` : x.v }), crear("ul", { className: "puntos" }, ...x.cambios.map(t => crear("li", { textContent: t })))]));
+  bd.novedades = VERSION; guardar(); pintarInicio(); $("dNovedades").showModal(); $("dNovedades").scrollTop = 0;
+};
+$("nCerrar").onclick = () => $("dNovedades").close();
+
+/* ---------- Agregar a mano ---------- */
+let mCant = 1;
+const leerMano = () => { const v = $("mNumero").value.trim(); return v ? normalizar(v, /[a-z]/i.test(v) ? "alfa" : "num") : ""; };
+function mirarMano() {
+  const c = leerMano(), e = $("mEstado"), tengo = c && cantidad(c) + enLista(c);
+  if (!$("mNumero").value.trim()) poner(e, "Falta escribir el número", "falta");
+  else if (!c) poner(e, album().total ? `Número no válido: el álbum va del 1 al ${album().total}` : "Número no válido", "error");
+  else poner(e, tengo ? `Repetida: ya tienes ${tengo}` : "Nueva: no la tienes", "ok");
+  $("mCantidad").textContent = mCant; $("mMenos").disabled = mCant <= 1; $("mMas").disabled = mCant >= 99; $("mAgregar").disabled = !c;
+}
+$("btnManual").onclick = () => {
+  if (!album()) return editarAlbum(null);
+  $("mNumero").inputMode = album().formatos.some(f => f.tipo === "alfa") ? "text" : "numeric";
+  $("mNumero").value = ""; mCant = 1; mirarMano(); $("dManual").showModal(); $("mNumero").focus();
+};
+$("mNumero").oninput = mirarMano;
+$("mMenos").onclick = () => { mCant--; mirarMano(); };
+$("mMas").onclick = () => { mCant++; mirarMano(); };
+$("mCerrar").onclick = () => $("dManual").close();
+$("fMano").onsubmit = e => {
+  e.preventDefault();
+  const c = leerMano(); if (!c) return;
+  aceptar(c, mCant); avisar(`${c}${mCant > 1 ? ` ×${mCant}` : ""} en la lista. Puedes escribir otra`, "ok");
+  $("mNumero").value = ""; mCant = 1; mirarMano(); $("mNumero").focus();
+};
+
+/* ---------- Voz (se activa por álbum) ---------- */
+function vozCambio(si) { $("btnVoz").setAttribute("aria-pressed", si); $("btnVoz").textContent = si ? "Detener dictado" : "Dictar"; if (!si) $("vozEstado").hidden = true; }
+function oir(texto) {
+  const { figuras, orden } = Voz.interpretar(texto), e = $("vozEstado");
+  if (orden === "terminar") return Voz.detener(vozCambio);
+  if (orden === "borrar") {
+    const x = temporal().shift(); guardar(); pintarTemporal();
+    return poner(e, x ? `Quitada la ${x.c}. Sigo escuchando` : "La lista ya está vacía", x ? "ok" : "falta");
+  }
+  const bien = [], mal = [];
+  for (const { c, n } of figuras) { const k = normalizar(String(c), "num"); if (k && n >= 1 && n <= 99) { aceptar(k, n); bien.push(n > 1 ? `${k} ×${n}` : k); } else mal.push(c); }
+  if (mal.length) poner(e, `${bien.length ? `Agregadas: ${bien.join(", ")}. ` : ""}No válido: ${mal.join(", ")}. Di un número y haz una pausa`, "error");
+  else if (bien.length) poner(e, `Agregadas: ${bien.join(", ")}. Sigo escuchando`, "ok");
+  else poner(e, `Oí "${texto.slice(0, 60)}", pero no es un número`, "error");
+}
+function dictar() {
+  $("vozEstado").hidden = false; poner($("vozEstado"), "Te escucho. Di un número, por ejemplo: doce, o doce por tres", "falta");
+  Voz.iniciar({ alOir: oir, alCambiar: vozCambio, alError: t => { vozCambio(false); avisar(t); } });
+}
+$("btnVoz").onclick = () => {
+  if (!album()) return editarAlbum(null);
+  if (Voz.activo) return Voz.detener(vozCambio);
+  if (album().voz) dictar(); else $("dVoz").showModal();
+};
+$("zCancelar").onclick = () => $("dVoz").close();
+$("zActivar").onclick = () => { album().voz = true; guardar(); $("dVoz").close(); dictar(); };
+document.addEventListener("visibilitychange", () => { if (document.hidden) Voz.detener(vozCambio); });
+
+/* ---------- Vaciar biblioteca ---------- */
+$("btnVaciar").onclick = () => {
+  const a = album(); if (!a) return;
+  const t = Object.values(a.inventario).reduce((s, n) => s + n, 0);
+  if (!t) return avisar("La biblioteca de este álbum ya está vacía", "falta");
+  $("xTitulo").textContent = `¿Vaciar "${a.nombre}"?`;
+  $("xTexto").textContent = `Se borrarán ${t} figuras (${Object.keys(a.inventario).length} distintas) de este álbum. Los demás álbumes no cambian.`;
+  $("xAcepto").checked = false; $("xVaciar").disabled = true; $("dVaciar").showModal();
+};
+$("xAcepto").onchange = e => { $("xVaciar").disabled = !e.target.checked; };
+$("xExportar").onclick = () => $("btnExportar").click();
+$("xCancelar").onclick = () => $("dVaciar").close();
+$("xVaciar").onclick = () => { album().inventario = {}; $("dVaciar").close(); if (guardar()) { limpiarResultado(); pintar(); avisar("Biblioteca vaciada", "ok"); } };
 
 /* ---------- Copia de seguridad ---------- */
 $("btnExportar").onclick = () => {
