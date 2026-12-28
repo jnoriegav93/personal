@@ -1,5 +1,5 @@
 // Guarda la app en el teléfono para usarla sin internet. Cambiar VERSION publica una actualización.
-const VERSION = "1227.19", APP = "figuras-" + VERSION, EXTRA = "figuras-lector";
+const VERSION = "1227.20", APP = "figuras-" + VERSION, EXTRA = "figuras-lector";
 const ARCHIVOS = ["./", "style.css", "digitos.js", "novedades.js", "voz.js", "vision.js", "plantillas.js", "tutorial.js", "app.js", "cambios.js", "perfil.js", "extras.js", "lib/qrcode.js", "lib/jsQR.js", "logo.svg", "icon.svg", "icon.png", "icon-512.png", "icon-maskable.png", "manifest.webmanifest"];
 self.addEventListener("install", e => e.waitUntil(caches.open(APP).then(c => c.addAll(ARCHIVOS.map(a => new Request(a, { cache: "reload" }))))));
 self.addEventListener("activate", e => e.waitUntil(caches.keys().then(l => Promise.all(l.filter(n => n.startsWith("figuras-") && n !== APP && n !== EXTRA).map(n => caches.delete(n)))).then(() => self.clients.claim())));

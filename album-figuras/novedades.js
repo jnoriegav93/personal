@@ -1,5 +1,10 @@
-const VERSION = "1227.19";
+const VERSION = "1227.20";
 const NOVEDADES = [
+  { v: "1227.20", cambios: [
+    "Enlaces de intercambio más cortos, con tarjeta e imagen en WhatsApp.",
+    "Reservas: lo que ofreces en un cambio no se ofrece otra vez hasta cerrarlo.",
+    "Avisos si ya no tienes una figura, si es tu única copia o si la recibirías repetida.",
+    "Puedes cancelar un cambio. Las propuestas sin respuesta vencen a los 7 días." ] },
   { v: "1227.19", cambios: [
     "Los intercambios se validan: confirmas lo que de verdad te trajeron y va a tu lista por guardar.",
     "Avisos con número en la barra: por guardar, solicitudes y logros nuevos.",

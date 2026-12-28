@@ -58,12 +58,12 @@ $("btnVarias").onclick = () => {
 };
 
 /* ---------- Compartir ---------- */
-const lista = que => codigos().filter(c => que === "faltan" ? !cantidad(c) : cantidad(c) > 1).map(c => que === "repetidas" && cantidad(c) > 2 ? `${c} (×${cantidad(c) - 1})` : c);
+const lista = que => que === "faltan" ? codigos().filter(c => !cantidad(c)) : repetidas(album()).map(x => x.n > 1 ? `${x.c} (×${x.n})` : x.c);
 function textoCompartir() {
   const a = album(), q = $("cQue").value, p = [`*${a.nombre}*`];
   if (q !== "repetidas") { const l = lista("faltan"); p.push(`Me faltan (${l.length}): ${l.join(", ") || "ninguna"}`); }
   if (q !== "faltan") { const l = lista("repetidas"); p.push(`Tengo repetidas (${l.length}): ${l.join(", ") || "ninguna"}`); }
-  if ($("cEnlace").checked && a.total) p.push(`Compara con tu álbum: ${enlaceCambio()}`);
+  if ($("cEnlace").checked && a.total) p.push(`Mira qué podemos cambiar:\n${enlaceCambio()}`);
   return p.join("\n\n");
 }
 function abrirCompartir(que) {
