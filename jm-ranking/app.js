@@ -1,7 +1,7 @@
 "use strict";
 /* JM Ranking. Las canciones viven en canciones.json; aquí solo se guarda el orden de cada persona (localStorage). */
 
-const VERSION = "1227.25";    // al publicar, cambiarla también en index.html y sw.js (?v=)
+const VERSION = "1227.26";    // al publicar, cambiarla también en index.html y sw.js (?v=)
 const CLAVE = "jmranking:v1";
 const $ = s => document.querySelector(s);
 const vista = $("#vista"), hoja = $("#hoja"), cuerpo = $("#hojaCuerpo");
@@ -79,11 +79,14 @@ function limpiar(x) {
   if (e.torneo && terminado(e.torneo) && e.campeonas[0] === jugar(e.torneo).campeona) e.campeonas[0] = { ...e.torneo, fecha: 0 };
   return e;
 }
-const MAX_TORNEOS = 20, terminado = t => t.votos.length === t.siembra.length - 1;
+const MAX_TORNEOS = 20, duelosDe = t => t.siembra.length - (t.tercero ? 0 : 1), terminado = t => t.votos.length === duelosDe(t);
+// tercero: antes de la final se juega el duelo por el tercer puesto. Los torneos terminados antes de 1227.26 no lo tienen;
+// los que quedaron a medias, sin haber jugado la final, lo ganan aquí.
 function limpiarTorneo(t) {
   const s = t && textos(t.siembra);
-  return s && [16, 32, 64].includes(s.length) && s.every(id => CANCION.has(id)) && Array.isArray(t.votos) && t.votos.length < s.length && t.votos.every(v => v === 0 || v === 1)
-    ? { siembra: s, votos: t.votos } : null;
+  if (!s || ![16, 32, 64].includes(s.length) || !s.every(id => CANCION.has(id)) || !Array.isArray(t.votos) || !t.votos.every(v => v === 0 || v === 1)) return null;
+  const r = { siembra: s, votos: t.votos, tercero: t.tercero === true || t.votos.length < s.length - 1 };
+  return r.votos.length <= duelosDe(r) ? r : null;
 }
 function limpiarPerfil(p) {
   if (!p || typeof p !== "object") return null;
@@ -138,7 +141,7 @@ function filas(k, ids, fija) {
   const discos = k === "discos", total = k === "total", pos = fija && new Map(lista(k).map((id, i) => [id, i]));
   return ids.map((id, i) => {
     const c = discos ? ALBUM.get(id) : CANCION.get(id), al = discos ? c : c.album;
-    const sub = discos ? [c.anio, c.canciones.length + " canciones"].filter(Boolean).join(" · ") : total ? al.nombre : meta(c);
+    const sub = discos ? [c.tipo === "extra" && "Extra", c.anio, c.canciones.length + " canciones"].filter(Boolean).join(" · ") : total ? al.nombre : meta(c);
     return `<li data-id="${esc(id)}"><span class="num">${(fija ? pos.get(id) : i) + 1}</span>${discos ? cara(al) : botonOir(c)}
       <button class="txt" data-a="info" data-k="${esc(k)}" aria-label="${esc(c.nombre)}. Ver detalles y mover de puesto"><b>${esc(c.nombre)}</b><small>${esc(sub)}</small></button>
       ${fija ? "" : `<button class="asa" aria-label="Mover ${esc(c.nombre)}. Usa las flechas arriba y abajo">${I.asa}</button>`}</li>`;
@@ -155,19 +158,19 @@ const VISTAS = {
     const estado = a => E.albumes[a.id]
       ? `<small class="listo">N.º 1: ${esc(CANCION.get(lista("album:" + a.id)[0]).nombre)}</small>`
       : `<small>${a.canciones.length} canciones por ordenar</small>`;
+    // El listón va sobre el borde y no encima de la portada: Spotify pide no taparla
+    const tarjeta = a => `<a class="disco" href="#/album/${a.id}">${a.tipo === "extra" ? '<span class="liston">Extra</span>' : ""}${cara(a)}<strong>${esc(a.nombre)}</strong>${estado(a)}</a>`;
     return `<div class="intro"><h1>Elige un disco y ordénalo</h1>
         <p>Arrastra las canciones de ${esc(artista)} hasta dejarlas a tu gusto. Es solo por diversión: aquí no hay respuestas correctas.</p></div>
-      <div class="rejilla">${est.map(a => `<a class="disco" href="#/album/${a.id}">${cara(a)}<strong>${esc(a.nombre)}</strong>${estado(a)}</a>`).join("")}</div>
-      ${ext.length ? `<h2 class="seccion">Extras</h2><p class="suave">Actívalos para que cuenten en el ranking total y en el torneo.</p>
-      ${ext.map(a => `<div class="opcional"><a href="#/album/${a.id}">${cara(a)}<span>${esc(a.nombre)}${estado(a)}</span></a>
-        <button class="palanca" role="switch" aria-checked="${E.extras.includes(a.id)}" data-a="extra" data-id="${a.id}" aria-label="Incluir ${esc(a.nombre)}"></button></div>`).join("")}` : ""}`;
+      <div class="rejilla">${est.map(tarjeta).join("")}${ext.map(a => `<div class="extra">${tarjeta(a)}
+        <div class="contar"><span>Contar en Total y Torneo</span><button class="palanca" role="switch" aria-checked="${E.extras.includes(a.id)}" data-a="extra" data-id="${a.id}" aria-label="Contar ${esc(a.nombre)} en el ranking total y en el torneo"></button></div></div>`).join("")}</div>`;
   },
   album(id) {
     const a = ALBUM.get(id); if (!a) return VISTAS.albumes();
     const k = "album:" + id;
     return `<div class="compacta" ${tono(a)} inert><a href="#/albumes" aria-label="Volver a los discos">${I.atras}</a>${cara(a)}<strong>${esc(a.nombre)}</strong></div>
       <div class="portada" ${tono(a)}>${a.portada ? `<span class="tapa">${cara(a)}</span>` : motivo(a)}<a class="volver" href="#/albumes">${I.atras}Discos</a>
-        <div><h1>${esc(a.nombre)}</h1><p>${[a.anio, a.canciones.length + " canciones"].filter(Boolean).join(" · ")}</p></div></div>
+        <div><h1>${esc(a.nombre)}</h1><p>${[a.tipo === "extra" && "Extra", a.anio, a.canciones.length + " canciones"].filter(Boolean).join(" · ")}</p></div></div>
       ${herramientas(k)}<ol class="lista" data-k="${k}">${filas(k, lista(k))}</ol>`;
   },
   discos() {
@@ -189,7 +192,8 @@ const VISTAS = {
       ${herramientas("total", `<button class="chico" data-a="armar" aria-label="Armar de nuevo">${I.reset}Rearmar</button>`)}
       <ol class="lista" data-k="total">${filas("total", lista("total"))}</ol>`;
   },
-  torneo() {
+  torneo(i) {
+    if (E.campeonas[i]?.siembra) return finTorneo(partida("torneo:" + i), i);
     const t = E.torneo;
     if (!t) return inicioTorneo();
     const j = jugar(t);
@@ -455,21 +459,26 @@ function infoSonido() {
 /* ---------- Torneo ---------- */
 // Cuadro clásico: 1 contra el último, 2 contra el penúltimo… así las favoritas solo se cruzan al final.
 function cuadro(n) { let o = [0]; while (o.length < n) { const m = o.length * 2 - 1; o = o.flatMap(x => [x, m - x]); } return o; }
-const RONDAS = { 2: "Final", 4: "Semifinal", 8: "Cuartos de final", 16: "Octavos de final" };
+const RONDAS = { 3: "Mejor tercero", 2: "Final", 4: "Semifinal", 8: "Cuartos de final", 16: "Octavos de final" };
 const nombreRonda = n => RONDAS[n] || `Ronda de ${n}`;
 
 // Todo el torneo se reconstruye a partir de la siembra y los votos.
-function jugar({ siembra, votos }) {
-  let vivos = cuadro(siembra.length).map(i => siembra[i]), v = 0; const hist = [], columnas = [vivos];
+function jugar({ siembra, votos, tercero }) {
+  let vivos = cuadro(siembra.length).map(i => siembra[i]), v = 0; const hist = [], columnas = [vivos], todos = siembra.length - (tercero ? 0 : 1); let tercer = null;
   while (vivos.length > 1) {
+    if (tercero && vivos.length === 2) {
+      const [a, b] = hist.slice(-2).map(h => h.pierde);
+      if (v >= votos.length) return { a, b, ronda: 3, n: 1, de: 1, hechos: v, todos };
+      const g = votos[v++]; tercer = { ronda: 3, gana: g ? b : a, pierde: g ? a : b };
+    }
     const sig = [];
     for (let i = 0; i < vivos.length; i += 2) {
-      if (v >= votos.length) return { a: vivos[i], b: vivos[i + 1], ronda: vivos.length, n: i / 2 + 1, de: vivos.length / 2, hechos: v, todos: siembra.length - 1 };
+      if (v >= votos.length) return { a: vivos[i], b: vivos[i + 1], ronda: vivos.length, n: i / 2 + 1, de: vivos.length / 2, hechos: v, todos };
       const g = votos[v++]; hist.push({ ronda: vivos.length, gana: vivos[i + g], pierde: vivos[i + 1 - g] }); sig.push(vivos[i + g]);
     }
     vivos = sig; columnas.push(sig);
   }
-  return { campeona: vivos[0], hist, columnas };
+  return { campeona: vivos[0], hist, columnas, tercer };
 }
 // "torneo" es el actual; "torneo:3", el cuarto de la lista de anteriores. Sin hist, solo se conoce la campeona.
 function partida(k) {
@@ -481,8 +490,9 @@ function anteriores(desde) {
   return `<h2 class="seccion">Torneos anteriores</h2><ul class="camino anteriores">${l.map((t, i) => {
     const k = "torneo:" + (i + desde), c = CANCION.get(partida(k).campeona), n = t.siembra?.length;
     const datos = [c.album.nombre, n && `${n} canciones`, t.fecha && new Date(t.fecha).toLocaleDateString("es", { day: "numeric", month: "short", year: "numeric" })].filter(Boolean).join(" · ");
-    return `<li><div><b>${esc(c.nombre)}</b><small>${esc(datos)}</small></div><button class="redondo" data-a="compartir" data-k="${k}" aria-label="Compartir el torneo que ganó ${esc(c.nombre)}">${I.compartir}</button></li>`;
-  }).join("")}</ul>${l.some(t => typeof t === "string") ? '<p class="suave nota">De los torneos más antiguos solo se guardó la campeona, así que se comparten con un solo diseño.</p>' : ""}`;
+    const dentro = `${cara(c.album)}<span><b>${esc(c.nombre)}</b><small>${esc(datos)}</small></span>`;
+    return `<li>${n ? `<a href="#/torneo/${i + desde}">${dentro}</a>` : `<div>${dentro}</div>`}<button class="redondo" data-a="compartir" data-k="${k}" aria-label="Compartir el torneo que ganó ${esc(c.nombre)}">${I.compartir}</button></li>`;
+  }).join("")}</ul>${l.some(t => t.siembra) ? '<p class="suave nota">Toca un torneo para ver todos sus duelos.</p>' : ""}${l.some(t => typeof t === "string") ? '<p class="suave nota">De los torneos más antiguos solo se guardó la campeona, así que se comparten con un solo diseño.</p>' : ""}`;
 }
 function inicioTorneo() {
   const n = base("total").length, tams = [16, 32, 64].filter(x => x <= n);
@@ -499,17 +509,25 @@ function carta(id, v) {
   const c = CANCION.get(id);
   return `<div class="carta" ${tono(c.album)}>${motivo(c.album)}<button class="elegir" data-a="votar" data-v="${v}"><span class="gran">${esc(c.nombre)}</span><small>${esc(c.album.nombre)}</small></button>${botonOir(c)}</div>`;
 }
-const duelo = j => `<div class="ronda" style="padding-top:10px"><h1 style="font-size:32px">${nombreRonda(j.ronda)}</h1><span>${j.de > 1 ? `Duelo ${j.n} de ${j.de}` : "Último duelo"}</span></div>
+const duelo = j => `<div class="ronda" style="padding-top:10px"><h1 style="font-size:32px">${nombreRonda(j.ronda)}</h1><span>${j.de > 1 ? `Duelo ${j.n} de ${j.de}` : j.ronda === 3 ? "Falta la final" : "Último duelo"}</span></div>
   <div class="avance" role="progressbar" aria-valuemin="0" aria-valuemax="${j.todos}" aria-valuenow="${j.hechos}" aria-label="Avance del torneo"><i style="width:${j.hechos / j.todos * 100}%"></i></div>
   <div class="duelo">${carta(j.a, 0)}<div class="vs">contra</div>${carta(j.b, 1)}</div>
   <div class="herramientas"><button class="chico" data-a="desvotar" ${j.hechos ? "" : "disabled"}>${I.undo}Duelo anterior</button><button class="chico" data-a="salirTorneo">${I.cerrar}Abandonar</button></div>`;
-function finTorneo({ campeona, hist }) {
-  const c = CANCION.get(campeona), suyo = hist.filter(h => h.gana === campeona).reverse();
-  return `<div class="campeona" ${tono(c.album)}><p><b>Tu canción campeona</b></p>${cara(c.album)}<h1>${esc(c.nombre)}</h1><p>${esc(nombreAlbum(c.album))}</p></div>
-    <div class="pila"><button class="btn fuerte ancho" data-a="compartir" data-k="torneo">${I.compartir}Compartir resultados</button>
-      ${E.total && lista("total")[0] !== campeona ? '<button class="btn ancho" data-a="coronar">Ponerla n.º 1 en mi ranking total</button>' : ""}
-      <button class="btn ancho" data-a="otroTorneo">Jugar otro torneo</button></div>
-    <h2 class="seccion">Así llegó</h2><ul class="camino">${suyo.map(h => `<li><b>Venció a ${esc(CANCION.get(h.pierde).nombre)}</b><span>${nombreRonda(h.ronda)}</span></li>`).join("")}</ul>${anteriores(1)}`;
+const mini = (id, texto, dato) => `<li>${cara(CANCION.get(id).album)}<b>${esc(texto)}</b><span>${esc(dato)}</span></li>`;
+function finTorneo(j, i) {
+  const { campeona, hist, tercer } = j, c = CANCION.get(campeona), n = id => CANCION.get(id).nombre, pasado = i !== undefined;
+  const suyo = hist.filter(h => h.gana === campeona).reverse(), semis = hist.filter(h => h.ronda === 4).map(h => h.pierde);
+  const puestos = [campeona, hist.at(-1).pierde, ...(tercer ? [tercer.gana, tercer.pierde] : semis)];
+  const rondas = [2, ...(tercer ? [3] : []), 4, 8, 16, 32, 64].map(x => [x, x === 3 ? [tercer] : hist.filter(h => h.ronda === x)]).filter(([, l]) => l.length);
+  return `${pasado ? `<a class="atras" href="#/torneo">${I.atras}Torneos</a>` : ""}<div class="campeona" ${tono(c.album)}><p><b>Tu canción campeona</b></p>${cara(c.album)}<h1>${esc(c.nombre)}</h1><p>${esc(nombreAlbum(c.album))}</p></div>
+    <div class="pila"><button class="btn fuerte ancho" data-a="compartir" data-k="torneo${pasado ? ":" + i : ""}">${I.compartir}Compartir resultados</button>
+      ${!pasado && E.total && lista("total")[0] !== campeona ? '<button class="btn ancho" data-a="coronar">Ponerla n.º 1 en mi ranking total</button>' : ""}
+      ${pasado ? "" : '<button class="btn ancho" data-a="otroTorneo">Jugar otro torneo</button>'}</div>
+    <h2 class="seccion">Podio</h2><ol class="camino mini puestos">${puestos.map((id, x) => `<li><i class="num">${!tercer && x === 3 ? 3 : x + 1}</i>${mini(id, n(id), CANCION.get(id).album.nombre).slice(4)}`).join("")}</ol>
+    <h2 class="seccion">Así llegó</h2><ul class="camino mini">${suyo.map(h => mini(h.pierde, "Venció a " + n(h.pierde), nombreRonda(h.ronda))).join("")}</ul>
+    <h2 class="seccion">Todos los duelos</h2>${rondas.map(([x, l]) => `<details class="duelos" ${x < 8 ? "open" : ""}><summary>${nombreRonda(x)}<small>${l.length === 1 ? "1 duelo" : l.length + " duelos"}</small></summary>
+      <ul class="camino mini">${l.map(h => `<li>${cara(CANCION.get(h.gana).album)}<div><b>${esc(n(h.gana))}</b><small>le ganó a ${esc(n(h.pierde))}</small></div></li>`).join("")}</ul></details>`).join("")}
+    ${pasado ? "" : anteriores(1)}`;
 }
 vista.addEventListener("submit", e => {
   e.preventDefault(); if (e.target.id !== "fTorneo") return;
@@ -519,7 +537,7 @@ vista.addEventListener("submit", e => {
     const m = [...orden]; for (let i = m.length - 1; i > 0; i--) { const j = Math.random() * (i + 1) | 0; [m[i], m[j]] = [m[j], m[i]]; }
     const entra = new Set(m.slice(0, n)); s = orden.filter(id => entra.has(id));
   }
-  E.torneo = { siembra: s.slice(0, n), votos: [] }; guardar(); pintar(true);
+  E.torneo = { siembra: s.slice(0, n), votos: [], tercero: true }; guardar(); pintar(true);
 });
 
 /* ---------- Imagen para compartir ---------- */
@@ -609,18 +627,20 @@ const DISENOS = {
     L.txt(E.perfil?.nombre ? `El torneo de ${E.perfil.nombre}` : "Así ganó mi torneo", m, 120, 38, a - 220, S, 600);
     const y0 = 140 + Math.max(L.parrafo(c.nombre, m, 140, 112, a - 220, 2, 60) + 56, 170), suyos = j.hist.filter(h => h.gana === j.campeona);
     const paso = (1240 - y0) / suyos.length, tam = Math.min(62, paso * .46);
-    suyos.forEach((h, i) => {
+    for (const [i, h] of suyos.entries()) {
       const y = y0 + i * paso, v = CANCION.get(h.pierde), final = h.ronda === 2;
       L.x.globalAlpha = final ? 1 : .16; L.caja(m, y, a, paso - 14, 18, t); L.x.globalAlpha = 1;
       const color = final ? al.color : t, medio = y + (paso - 14) / 2;
-      L.txt(nombreRonda(h.ronda), m + 28, medio - tam * .28, Math.min(30, paso * .22), a - 56, S, 600, color);
-      L.txt(`vs. ${v.nombre}`, m + 28, medio + tam * .72, tam, a - 56, T, 800, color, 30);
-    });
+      const z = Math.min(150, paso - 34), izq = m + 10 + z + 22, libre = a - z - 60;
+      await L.tapa(v.album, m + 10, medio - z / 2, z);
+      L.txt(nombreRonda(h.ronda), izq, medio - tam * .28, Math.min(30, paso * .22), libre, S, 600, color);
+      L.txt(`vs. ${v.nombre}`, izq, medio + tam * .72, tam, libre, T, 800, color, 30);
+    }
     L.txt(FIRMA, m, 1298, 28, a, S, 400);
     return L.cv;
   }],
   podio: ["Podio", async j => {
-    const L = await lienzo(1080, 1350, OSCURO, CREMA), final = j.hist.at(-1), semis = j.hist.filter(h => h.ronda === 4).map(h => h.pierde), m = 60;
+    const L = await lienzo(1080, 1350, OSCURO, CREMA), final = j.hist.at(-1), semis = j.tercer ? [j.tercer.gana, j.tercer.pierde] : j.hist.filter(h => h.ronda === 4).map(h => h.pierde), m = 60;
     L.franja(); titulo(L, "Mi podio", m);
     const bloque = async (id, n, px, py, w, h, max, eti) => {
       const c = CANCION.get(id), t = tinta(c.album);
@@ -634,19 +654,19 @@ const DISENOS = {
     const base = 1010, w = 310;
     await bloque(final.pierde, "2", m, 460, w, base - 460, 56, "Subcampeona");
     await bloque(j.campeona, "1", m + w + 15, 290, w, base - 290, 68, "Campeona");
-    // tercer escalón: las dos semifinalistas comparten puesto
-    await bloque(semis[0], "3", m + 2 * (w + 15), 560, w, base - 560, 50, "Semifinalista");
+    // sin duelo por el tercer puesto (torneos antiguos), las dos semifinalistas comparten escalón
+    await bloque(semis[0], "3", m + 2 * (w + 15), 560, w, base - 560, 50, j.tercer ? "Mejor tercero" : "Semifinalista");
     L.x.fillStyle = OSCURO; L.x.fillRect(0, base, 1080, 60);
     const c = CANCION.get(semis[1]); L.caja(m, base + 24, 960, 150, 22, c.album.color, "#ffffff26"); await L.tapa(c.album, m + 960 - 132, base + 40, 118);
-    L.txt("3", m + 28, base + 132, 96, 80, T, 800, tinta(c.album));
-    L.txt(c.nombre, m + 110, base + 98, 54, 690, T, 800, tinta(c.album)); L.txt(`${c.album.nombre} · Semifinalista`, m + 110, base + 143, 28, 690, S, 400, tinta(c.album));
+    L.txt(j.tercer ? "4" : "3", m + 28, base + 132, 96, 80, T, 800, tinta(c.album));
+    L.txt(c.nombre, m + 110, base + 98, 54, 690, T, 800, tinta(c.album)); L.txt(`${c.album.nombre} · ${j.tercer ? "Cuarto puesto" : "Semifinalista"}`, m + 110, base + 143, 28, 690, S, 400, tinta(c.album));
     L.txt(FIRMA, m, 1298, 28, 960, S, 400, GRIS);
     return L.cv;
   }],
-  final: ["Cuadro final", j => llaves(j.columnas.slice(-4), "Fase final", 1080, 1350)],
+  final: ["Cuadro final", j => llaves(j.columnas.slice(-4), "Fase final", 1080, 1350, j.tercer)],
   completo: ["Cuadro completo", j => {
     const n = j.columnas[0].length;
-    return llaves(j.columnas, `Torneo de ${n} canciones`, j.columnas.length * 290 + 70, Math.max(1350, 390 + n * 76));
+    return llaves(j.columnas, `Torneo de ${n} canciones`, j.columnas.length * 290 + 70, Math.max(1350, 390 + n * 76), j.tercer);
   }],
 };
 function titulo(L, s, m) {
@@ -654,7 +674,7 @@ function titulo(L, s, m) {
   L.txt((E.perfil?.nombre ? `El torneo de ${E.perfil.nombre} · ` : "") + artista, m, 204, 34, L.W - 2 * m, S, 400, GRIS);
 }
 // Cuadro de llaves: una columna por ronda y la campeona al final. El recorrido de la campeona va en dorado.
-async function llaves(cols, nombre, W, H) {
+async function llaves(cols, nombre, W, H, tercer) {
   const L = await lienzo(W, H, OSCURO, CREMA), { x } = L, m = 50, hueco = 34, camp = cols.at(-1)[0];
   L.franja(); titulo(L, nombre, m);
   const w = (W - 2 * m - hueco * (cols.length - 1)) / cols.length, y0 = 290, area = H - y0 - 100, fila = area / cols[0].length;
@@ -677,6 +697,13 @@ async function llaves(cols, nombre, W, H) {
   }));
   const u = cols.length - 1;
   await L.tapa(CANCION.get(camp).album, cx(u), cy(u, 0) - alto(u) / 2 - w - 18, w);
+  if (tercer) {
+    const c = CANCION.get(tercer.gana), h = 104, y = y0 + area - h - 6, t = tinta(c.album);
+    L.txt("Mejor tercero", cx(u), y - 16, 25, w, S, 600, GRIS);
+    L.caja(cx(u), y, w, h, 12, c.album.color, "#ffffff26");
+    const q = L.parrafo(c.nombre, cx(u) + 14, null, 28, w - 28, 3, 19, S, 600, t, 1.12);
+    L.parrafo(c.nombre, cx(u) + 14, y + (h - q) / 2 - 5, 28, w - 28, 3, 19, S, 600, t, 1.12);
+  }
   L.txt(FIRMA, m, H - 40, 26, W - 2 * m, S, 400, GRIS);
   return L.cv;
 }
@@ -685,8 +712,8 @@ let urlPrevia, disenoElegido = "campeona", claveCompartida, turno = 0;
 async function compartir(k) {
   const torneo = k.startsWith("torneo") && partida(k), yo = ++turno, d = torneo && !torneo.hist ? "campeona" : disenoElegido; claveCompartida = k;
   const elegir = torneo?.hist ? `<div class="disenos" role="group" aria-label="Diseño de la imagen">${Object.entries(DISENOS).map(([id, [n]]) => `<button class="chico" data-a="diseno" data-id="${id}" aria-pressed="${id === d}">${n}</button>`).join("")}</div>` : "";
-  const cab = `<div class="cab"><div><h2>Compartir</h2></div>${cerrarBtn}</div>${elegir}`, giro = $(".disenos")?.scrollLeft || 0;
-  const mostrar = html => { abrir(cab + html); const f = $(".disenos"); if (f) { f.scrollLeft = giro; f.querySelector('[aria-pressed="true"]').scrollIntoView({ block: "nearest", inline: "nearest" }); } };
+  const cab = `<div class="cab"><div><h2>Compartir</h2></div>${cerrarBtn}</div>${elegir}`;
+  const mostrar = html => abrir(cab + html);
   mostrar('<div class="marcoPrevia"><p class="cargando">Creando imagen…</p></div>');
   let blob; try { blob = torneo ? await aBlob(await DISENOS[d][1](torneo)) : await imagen(k); if (!blob) throw new Error("sin imagen"); }
   catch (e) { console.error(e); if (yo === turno && hoja.open) mostrar("<p>No se pudo crear la imagen. Cierra y vuelve a intentarlo.</p>"); return; }
@@ -703,9 +730,34 @@ async function compartir(k) {
   if (puede) $("#enviarImg").onclick = () => navigator.share({ files: [f], text: texto }).catch(e => { if (e.name !== "AbortError") avisar("No se pudo compartir. Prueba con Descargar."); });
 }
 
+/* ---------- Tutorial animado (botón ?) ---------- */
+let paso = 0;
+const PASOS = [
+  ["Ordena cada disco", "Entra a un disco y arrastra las canciones desde las dos rayas de la derecha. También puedes tocar el nombre y escribir el puesto.",
+    (a, c) => `<i class="num n1">1</i><i class="num n2">2</i><i class="num n3">3</i>${[0, 1, 2].map(i => `<div class="f f${i + 1}"><b>${esc(c[i].nombre)}</b>${I.asa}</div>`).join("")}<i class="dedo"></i>`],
+  ["Escucha mientras decides", "Toca ▶ para oír un fragmento oficial de Spotify sin salir de la app. Tócalo otra vez para pausarlo.",
+    (a, c) => `<div class="f f1"><span class="oir" ${tono(a[0])}><em>${I.play}</em><em>${I.pausa}</em></span><b>${esc(c[0].nombre)}</b></div><div class="onda">${serie(14, i => `<i style="animation-delay:-${(i * 37 % 10) / 10}s"></i>`)}</div><i class="dedo"></i>`],
+  ["Junta todo en Discos y Total", "En Discos ordenas los álbumes. En Total se arma tu lista completa con lo que ya elegiste, y la ajustas a tu gusto.",
+    (a, c) => [0, 1, 2].map(i => `<div class="col c${i + 1}" ${tono(a[i])}>${motivo(a[i])}</div>`).join("") + [0, 1, 2].map(i => `<div class="f f${i + 1}"><i class="num">${i + 1}</i><b>${esc(a[i].canciones[0].nombre)}</b></div>`).join("")],
+  ["Juega el torneo", "Salen dos canciones y eliges una. Antes de la final se define el mejor tercero, y al terminar tienes tu podio del 1 al 4.",
+    (a, c) => [0, 1].map(i => `<div class="carta k${i + 1}" ${tono(a[i + 4])}>${motivo(a[i + 4])}<b class="gran">${esc(a[i + 4].canciones[0].nombre)}</b></div>`).join("") + '<i class="dedo"></i>'],
+  ["Comparte tus resultados", "Cada ranking y cada torneo se vuelve una imagen con las portadas. Los torneos tienen cinco diseños, y puedes volver a los anteriores cuando quieras.",
+    (a, c) => `<div class="hojita" ${tono(a[0])}>${motivo(a[0])}<b class="gran">Mi Top</b><i></i><i></i><i></i></div><div class="sube">${I.compartir}</div><span class="globo g1">¿Y el tuyo?</span><span class="globo g2">¡La mía!</span>`],
+];
+function tutorial() {
+  const [t, d, f] = PASOS[paso], a = ALBUMES.filter(x => x.tipo !== "extra"), fin = paso === PASOS.length - 1;
+  abrir(`<div class="cab"><div><h2>Cómo funciona</h2><small>Paso ${paso + 1} de ${PASOS.length}</small></div>${cerrarBtn}</div>
+    <div class="escena e${paso + 1}" aria-hidden="true">${f(a, a[0].canciones)}</div>
+    <div class="paso"><h2>${t}</h2><p>${d}</p></div>
+    <div class="par"><button class="btn" data-a="pasoTutorial" data-v="-1" ${paso ? "" : "disabled"}>Atrás</button><button class="btn fuerte" data-a="${fin ? "cerrar" : "pasoTutorial"}" data-v="1">${fin ? "Entendido" : "Siguiente"}</button></div>
+    ${fin ? '<p class="suave nota">Todo se guarda solo en este dispositivo. Haz una copia desde el botón de ajustes, arriba a la derecha.</p>' : ""}`);
+}
+
 /* ---------- Acciones ---------- */
 let votando = false;
 const ACCIONES = {
+  tutorial: () => { paso = 0; tutorial(); },
+  pasoTutorial: b => { paso += +b.dataset.v; tutorial(); $("#hoja .fuerte").focus({ preventScroll: true }); },
   ajustes, perfil, compartirPagina, infoSonido, cerrar: () => hoja.close(),
   oir: b => oir(b.dataset.id),
   oirDesdeHoja: b => { hoja.close(); oir(b.dataset.id); },
@@ -734,7 +786,7 @@ const ACCIONES = {
     b.closest(".carta").classList.add("gana");
     document.querySelectorAll(".carta").forEach(c => c.classList.contains("gana") || c.classList.add("pierde"));
     E.torneo.votos.push(+b.dataset.v); const j = jugar(E.torneo);
-    if (j.campeona) E.campeonas = [{ siembra: [...E.torneo.siembra], votos: [...E.torneo.votos], fecha: Date.now() }, ...E.campeonas].slice(0, MAX_TORNEOS);
+    if (j.campeona) E.campeonas = [{ siembra: [...E.torneo.siembra], votos: [...E.torneo.votos], tercero: E.torneo.tercero, fecha: Date.now() }, ...E.campeonas].slice(0, MAX_TORNEOS);
     guardar();
     setTimeout(() => { votando = false; if (ruta[0] === "torneo") pintar(j.campeona); }, 380);
   },
