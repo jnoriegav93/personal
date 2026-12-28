@@ -10,7 +10,8 @@
   <link rel="icon" href="icon.svg" type="image/svg+xml">
   <link rel="apple-touch-icon" href="icon.png">
   <link rel="preload" href="fuentes/titulos.woff2" as="font" type="font/woff2" crossorigin>
-  <link rel="stylesheet" href="style.css?v=5">
+  <link rel="preconnect" href="https://open.spotify.com">
+  <link rel="stylesheet" href="style.css?v=1227.19">
 </head>
 <body>
   <header class="barra">
@@ -25,10 +26,10 @@
 
   <main id="vista" tabindex="-1"><p class="cargando">Cargando canciones…</p></main>
 
-  <footer class="pie">Hecho por un fan, solo por diversión. No es oficial. Tu ranking se guarda solo en este dispositivo.</footer>
+  <footer class="pie">Hecho por un fan, solo por diversión. No es oficial. Tu ranking se guarda solo en este dispositivo.<br><span id="version"></span></footer>
 
   <section id="sonido" aria-label="Reproductor de Spotify" hidden><div id="marco"></div>
-    <button class="redondo" data-a="callar" aria-label="Cerrar reproductor"><svg viewBox="0 0 24 24"><path d="M6 6l12 12M18 6L6 18"/></svg></button></section>
+    <button class="redondo" data-a="infoSonido" aria-label="Detalles de la canción del reproductor"><svg viewBox="0 0 24 24"><circle cx="12" cy="12" r="9"/><path d="M12 11v5M12 7.6v.1"/></svg></button></section>
 
   <nav class="pestanas" aria-label="Secciones">
     <a href="#/albumes"><svg viewBox="0 0 24 24"><path d="M4 6h16M4 12h16M4 18h10"/></svg>Canciones</a>
@@ -40,6 +41,6 @@
   <dialog id="hoja"><div id="hojaCuerpo"></div></dialog>
   <input type="file" id="archivo" accept="application/json,.json" hidden>
   <div id="aviso" role="status" aria-live="polite"></div>
-  <script src="app.js?v=5"></script>
+  <script src="app.js?v=1227.19"></script>
 </body>
 </html>

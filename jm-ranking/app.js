@@ -1,6 +1,7 @@
 "use strict";
 /* JM Ranking. Las canciones viven en canciones.json; aquí solo se guarda el orden de cada persona (localStorage). */
 
+const VERSION = "1227.19";    // al publicar, cambiarla también en index.html y sw.js (?v=)
 const CLAVE = "jmranking:v1";
 const $ = s => document.querySelector(s);
 const vista = $("#vista"), hoja = $("#hoja"), cuerpo = $("#hojaCuerpo");
@@ -11,6 +12,7 @@ let E = null;                 // estado guardado
 const deshacer = {};          // historial por lista, solo mientras la app está abierta
 let puedeGuardar = true;
 let sonando = null;           // id de la canción que suena
+let cargando = null;          // id de la canción que se está abriendo
 const PAISES = "PE MX AR BO BR CA CL CO CR CU DO EC ES GT HN NI PA PR PY SV US UY VE DE AU FR GB IT JP PT CH".split(" ");
 const SEXOS = { m: "Mujer", h: "Hombre", o: "Otro", n: "Prefiero no decirlo" };
 
@@ -51,7 +53,9 @@ const https = u => /^https:\/\//.test(u || "") ? u : "";
 // Portada oficial servida por Spotify; si no carga (sin internet o enlace caído) queda el dibujo propio.
 const foto = al => https(al.portada) ? `<img src="${esc(al.portada)}" alt="" loading="lazy" decoding="async" onerror="this.remove()">` : "";
 const cara = al => `<span class="cara" ${tono(al)}>${motivo(al)}${foto(al)}</span>`;
-const botonOir = c => idSpotify(c) ? `<button class="oir" ${tono(c.album)} data-a="oir" data-id="${esc(c.id)}" aria-label="Escuchar un fragmento de ${esc(c.nombre)}">${sonando === c.id ? I.pausa : I.play}</button>` : "";
+const botonOir = c => idSpotify(c) ? `<button class="oir" ${tono(c.album)} data-a="oir" data-id="${esc(c.id)}" ${rotulo(c.id)}>${icoOir(c.id)}</button>` : "";
+const icoOir = id => cargando === id ? '<i class="giro"></i>' : sonando === id ? I.pausa : I.play;
+const rotulo = id => `aria-label="${sonando === id ? "Pausar" : "Escuchar un fragmento de"} ${esc(CANCION.get(id).nombre)}"`;
 const idSpotify = c => (/\/track\/([0-9A-Za-z]{22})/.exec(c.spotify || "") || [])[1];
 
 /* ---------- Estado ---------- */
@@ -126,8 +130,7 @@ function filas(k, ids, fija) {
     const c = discos ? ALBUM.get(id) : CANCION.get(id), al = discos ? c : c.album;
     const sub = discos ? [c.anio, c.canciones.length + " canciones"].filter(Boolean).join(" · ") : total ? al.nombre : meta(c);
     return `<li data-id="${esc(id)}"><span class="num">${(fija ? pos.get(id) : i) + 1}</span>${discos ? cara(al) : botonOir(c)}
-      <div class="txt"><b>${esc(c.nombre)}</b><small>${esc(sub)}</small></div>
-      <button class="redondo" data-a="info" data-k="${esc(k)}" aria-label="Información de ${esc(c.nombre)}">${I.info}</button>
+      <button class="txt" data-a="info" data-k="${esc(k)}" aria-label="${esc(c.nombre)}. Ver detalles y mover de puesto"><b>${esc(c.nombre)}</b><small>${esc(sub)}</small></button>
       ${fija ? "" : `<button class="asa" aria-label="Mover ${esc(c.nombre)}. Usa las flechas arriba y abajo">${I.asa}</button>`}</li>`;
   }).join("");
 }
@@ -152,7 +155,8 @@ const VISTAS = {
   album(id) {
     const a = ALBUM.get(id); if (!a) return VISTAS.albumes();
     const k = "album:" + id;
-    return `<div class="portada" ${tono(a)}>${a.portada ? `<span class="tapa">${cara(a)}</span>` : motivo(a)}<a class="volver" href="#/albumes">${I.atras}Discos</a>
+    return `<div class="compacta" ${tono(a)} inert><a href="#/albumes" aria-label="Volver a los discos">${I.atras}</a>${cara(a)}<strong>${esc(a.nombre)}</strong></div>
+      <div class="portada" ${tono(a)}>${a.portada ? `<span class="tapa">${cara(a)}</span>` : motivo(a)}<a class="volver" href="#/albumes">${I.atras}Discos</a>
         <div><h1>${esc(a.nombre)}</h1><p>${[a.anio, a.canciones.length + " canciones"].filter(Boolean).join(" · ")}</p></div></div>
       ${herramientas(k)}<ol class="lista" data-k="${k}">${filas(k, lista(k))}</ol>`;
   },
@@ -170,7 +174,7 @@ const VISTAS = {
         <div class="pila"><button class="btn fuerte ancho" data-a="armar">Armar mi ranking total</button>
         ${hechos < est.length ? '<a class="btn ancho" href="#/albumes">Ordenar más discos</a>' : ""}</div>`;
     }
-    return `<div class="intro"><h1>Tu ranking total</h1><p>${n} canciones. Para saltos largos, toca ⓘ y escribe el puesto.</p></div>
+    return `<div class="intro"><h1>Tu ranking total</h1><p>${n} canciones. Para saltos largos, toca el nombre y escribe el puesto.</p></div>
       <input class="buscar" type="search" placeholder="Buscar una canción" aria-label="Buscar una canción">
       ${herramientas("total", `<button class="chico" data-a="armar" aria-label="Armar de nuevo">${I.reset}Rearmar</button>`)}
       <ol class="lista" data-k="total">${filas("total", lista("total"))}</ol>`;
@@ -193,7 +197,19 @@ function pintar(arriba) {
     es ? a.setAttribute("aria-current", "page") : a.removeAttribute("aria-current");
   });
   if (arriba) { scrollTo(0, 0); vista.focus({ preventScroll: true }); }
+  prepararSonido(); alDesplazar();
 }
+
+/* ---------- Al desplazar: cabecera compacta del disco y barra de sonido que se aparta al bajar ---------- */
+let yAntes = 0;
+function alDesplazar() {
+  const y = Math.max(0, scrollY), p = $(".portada"), c = $(".compacta");
+  if (c) { const ver = p.getBoundingClientRect().bottom < 64; c.classList.toggle("ver", ver); c.inert = !ver; }
+  if (document.body.classList.contains("arrastrando")) { yAntes = y; return; }
+  const fin = innerHeight + y > document.documentElement.scrollHeight - 40;
+  if (Math.abs(y - yAntes) > 8 || y < 8 || fin) { $("#sonido").classList.toggle("aparte", y > yAntes && y > 80 && !fin); yAntes = y; }
+}
+addEventListener("scroll", alDesplazar, { passive: true });
 
 /* ---------- Arrastrar ---------- */
 function refrescarFila(ol) {
@@ -226,7 +242,7 @@ vista.addEventListener("pointerdown", e => {
   };
   const rodar = () => {
     if (!vivo) return;
-    const sup = 130, inf = innerHeight - 150;
+    const sup = 130, inf = innerHeight - ($("#sonido").hidden ? 150 : 230);
     const dy = y - e.clientY;   // solo rueda hacia donde vas, no por agarrar una fila junto al borde
     const v = y < sup && dy < -10 ? (y - sup) / 6 : y > inf && dy > 10 ? (y - inf) / 6 : 0;
     if (v) { scrollBy(0, Math.max(-18, Math.min(18, v))); colocar(); }
@@ -267,7 +283,7 @@ function info(id, k) {
   const datos = disco ? [c.anio, c.canciones.length + " canciones"] : [c.nro && "Pista " + c.nro, c.duracion, c.con && "con " + c.con];
   abrir(`<div class="cab">${cara(al)}<div><h2>${esc(c.nombre)}</h2>
       <small>${disco ? "" : esc(nombreAlbum(al)) + "<br>"}${esc(datos.filter(Boolean).join(" · "))}</small></div>${cerrarBtn}</div>
-    ${!disco && idSpotify(c) ? `<button class="btn fuerte ancho" data-a="oir" data-id="${esc(id)}">${sonando === id ? I.pausa + "Pausar" : I.play + "Escuchar fragmento"}</button>` : ""}
+    ${!disco && idSpotify(c) ? `<button class="btn fuerte ancho" data-a="oirDesdeHoja" data-id="${esc(id)}">${sonando === id ? I.pausa + "Pausar" : I.play + "Escuchar fragmento"}</button>` : ""}
     <div class="par">${enlace("Spotify", c.spotify, "https://open.spotify.com/search/", q)}${enlace("YouTube", c.youtube, "https://www.youtube.com/results?search_query=", q)}</div>
     ${p < 0 ? "" : `<form class="bloque" data-id="${esc(id)}" data-k="${esc(k)}"><b>Puesto ${p + 1} de ${l.length}</b>
       <div class="mover"><button type="button" class="btn" data-a="subir" aria-label="Subir un puesto" ${p ? "" : "disabled"}>${I.arriba}</button>
@@ -295,7 +311,7 @@ function ajustes() {
     <p class="suave">Tu ranking vive solo en este navegador. Si borras sus datos o cambias de teléfono, se pierde, así que guarda una copia.</p>
     <div class="par"><button class="btn" data-a="exportar">Guardar copia</button><button class="btn" data-a="importar">Cargar copia</button></div>
     <div class="bloque pila"><button class="btn ancho" data-a="borrar">Borrar todo y empezar de cero</button><a class="btn ancho" href="../">Ver mis otras aplicaciones</a></div>
-    <p class="bloque suave">Página de un fan, hecha solo por diversión. No es oficial ni tiene relación con ${esc(artista)} o su disquera. Las portadas y la música vienen de Spotify y YouTube, y pertenecen a sus dueños.</p>`);
+    <p class="bloque suave">Página de un fan, hecha solo por diversión. No es oficial ni tiene relación con ${esc(artista)} o su disquera. Las portadas y la música vienen de Spotify y YouTube, y pertenecen a sus dueños.<br><br>Versión ${VERSION}</p>`);
 }
 function perfil() {
   const p = E.perfil || {}, dn = new Intl.DisplayNames(["es"], { type: "region" });
@@ -335,42 +351,72 @@ function avisar(t) {
 
 /* ---------- Escuchar un fragmento (reproductor oficial de Spotify) ---------- */
 // Sin sesión de Spotify suena un fragmento de unos 30 segundos; con sesión puede sonar completa.
-let apiSpotify, control, pedido = 0;
+// Se prepara al entrar a una pantalla con canciones, para que el primer toque responda rápido.
+let apiSpotify, control, creando, actual = null, empezo = false, pendiente = null, relojCarga;
+const uriDe = id => "spotify:track:" + idSpotify(CANCION.get(id));
 const cargarSpotify = () => apiSpotify ||= new Promise((ok, mal) => {
   window.onSpotifyIframeApiReady = ok;
   const g = document.createElement("script"); g.src = "https://open.spotify.com/embed/iframe-api/v1"; g.async = true;
   g.onerror = () => mal(new Error("sin conexión")); setTimeout(() => mal(new Error("tardó demasiado")), 12000);
   document.head.append(g);
 }).catch(e => { apiSpotify = null; throw e; });
-function marcar(id) {
-  if (sonando === id) return;
-  sonando = id;
+
+function pintarOir() {
   document.querySelectorAll('[data-a="oir"]').forEach(b => {
-    const si = b.dataset.id === id, t = b.classList.contains("btn");
-    b.innerHTML = (si ? I.pausa : I.play) + (t ? (si ? "Pausar" : "Escuchar fragmento") : "");
+    b.innerHTML = icoOir(b.dataset.id);
+    b.setAttribute("aria-label", `${sonando === b.dataset.id ? "Pausar" : "Escuchar un fragmento de"} ${CANCION.get(b.dataset.id).nombre}`);
   });
 }
-let actual = null;
-async function oir(id) {
-  const c = CANCION.get(id), uri = "spotify:track:" + idSpotify(c), caja = $("#sonido"), yo = ++pedido;
-  if (control && actual === id) return control.togglePlay();
-  caja.hidden = false; document.body.classList.add("con-sonido");
-  if (control) { actual = id; control.loadUri(uri); control.play(); return marcar(id); }
-  avisar("Abriendo Spotify…");
-  try {
-    const api = await cargarSpotify(); if (yo !== pedido) return;
-    actual = id;
-    $("#marco").innerHTML = "<div></div>";
-    api.createController($("#marco").firstChild, { uri, width: "100%", height: 80, theme: "dark" }, ct => {
-      control = ct;
-      ct.addListener("ready", () => ct.play());
-      ct.addListener("playback_update", e => marcar(e.data.isPaused ? null : actual));
-    });
-  } catch { if (yo === pedido) { callar(); avisar("No se pudo conectar con Spotify. Revisa tu internet."); } }
+function estadoSonido(suena, carga) {
+  if (sonando === suena && cargando === carga) return;
+  sonando = suena; cargando = carga; pintarOir();
 }
-function callar() {
-  pedido++; control?.destroy(); control = null; actual = null; marcar(null);
-  $("#marco").innerHTML = ""; $("#sonido").hidden = true; document.body.classList.remove("con-sonido");
+function barraSonido(ver) {
+  $("#sonido").hidden = !ver; document.body.classList.toggle("con-sonido", ver);
+  if (ver) { $("#sonido").classList.remove("aparte"); yAntes = Math.max(0, scrollY); }
+}
+// Primera canción de la pantalla actual, o null si ahí no se escucha nada.
+const primera = () => $("#vista .oir")?.dataset.id || null;
+
+function crearReproductor(id) {
+  return creando ||= cargarSpotify().then(api => new Promise((ok, mal) => {
+    actual = id; empezo = false; $("#marco").innerHTML = "<div></div>";
+    const limite = setTimeout(() => mal(new Error("el reproductor no respondió")), 12000);
+    api.createController($("#marco").firstChild, { uri: uriDe(id), width: "100%", height: 80, theme: "dark" }, ct => {
+      ct.addListener("ready", () => { clearTimeout(limite); control = ct; ok(ct); if (pendiente) tocar(pendiente); });
+      ct.addListener("playback_update", e => {
+        const { isPaused, playingURI } = e.data;
+        if (playingURI && actual && playingURI !== uriDe(actual)) return;   // aviso tardío de la canción anterior
+        if (!isPaused) { empezo = true; pendiente = null; clearTimeout(relojCarga); estadoSonido(actual, null); }
+        else if (!pendiente) estadoSonido(null, null);
+      });
+    });
+  })).catch(e => { control = null; actual = null; $("#marco").innerHTML = ""; throw e; }).finally(() => { creando = null; });
+}
+function tocar(id) {
+  if (actual !== id) { actual = id; empezo = false; control.loadUri(uriDe(id)); }
+  control.play();
+}
+async function prepararSonido() {
+  const id = primera();
+  barraSonido(!!(control || creando) && !!(id || sonando || cargando));
+  if (!id || control || creando || navigator.connection?.saveData || !navigator.onLine) return;
+  barraSonido(true);
+  try { await crearReproductor(id); } catch { if (!pendiente) barraSonido(false); }
+}
+async function oir(id) {
+  if (control && actual === id && empezo) { pendiente = null; return control.togglePlay(); }
+  pendiente = id; estadoSonido(null, id); barraSonido(true);
+  clearTimeout(relojCarga);
+  relojCarga = setTimeout(() => { if (pendiente === id && control) { pendiente = null; estadoSonido(null, null); avisar("Toca ▶ en el reproductor de abajo"); } }, 9000);
+  if (control) return tocar(id);
+  try { await crearReproductor(id); }   // al quedar listo toca lo pendiente
+  catch { pendiente = null; clearTimeout(relojCarga); estadoSonido(null, null); barraSonido(false); avisar("No se pudo conectar con Spotify. Revisa tu internet."); }
+}
+function infoSonido() {
+  const id = actual || pendiente || primera(); if (!id) return;
+  const k = ruta[0] === "total" && E.total ? "total" : ruta[0] === "torneo" ? undefined : "album:" + CANCION.get(id).album.id;
+  info(id, k && lista(k).includes(id) ? k : undefined);
 }
 
 /* ---------- Torneo ---------- */
@@ -406,8 +452,7 @@ function inicioTorneo() {
 }
 function carta(id, v) {
   const c = CANCION.get(id);
-  return `<div class="carta" ${tono(c.album)}>${motivo(c.album)}<button class="elegir" data-a="votar" data-v="${v}"><span class="gran">${esc(c.nombre)}</span><small>${esc(c.album.nombre)}</small></button>${botonOir(c)}
-    <button class="redondo" data-a="info" data-id="${esc(id)}" aria-label="Escuchar ${esc(c.nombre)}">${I.info}</button></div>`;
+  return `<div class="carta" ${tono(c.album)}>${motivo(c.album)}<button class="elegir" data-a="votar" data-v="${v}"><span class="gran">${esc(c.nombre)}</span><small>${esc(c.album.nombre)}</small></button>${botonOir(c)}</div>`;
 }
 const duelo = j => `<div class="ronda" style="padding-top:10px"><h1 style="font-size:32px">${nombreRonda(j.ronda)}</h1><span>${j.de > 1 ? `Duelo ${j.n} de ${j.de}` : "Último duelo"}</span></div>
   <div class="avance" role="progressbar" aria-valuemin="0" aria-valuemax="${j.todos}" aria-valuenow="${j.hechos}" aria-label="Avance del torneo"><i style="width:${j.hechos / j.todos * 100}%"></i></div>
@@ -592,8 +637,9 @@ async function compartir(k) {
 /* ---------- Acciones ---------- */
 let votando = false;
 const ACCIONES = {
-  ajustes, perfil, callar, cerrar: () => hoja.close(),
-  oir: b => { if (hoja.open) hoja.close(); oir(b.dataset.id); },
+  ajustes, perfil, infoSonido, cerrar: () => hoja.close(),
+  oir: b => oir(b.dataset.id),
+  oirDesdeHoja: b => { hoja.close(); oir(b.dataset.id); },
   info: b => info(b.dataset.id || b.closest("li").dataset.id, b.dataset.k),
   subir: b => mueve(b, -1), bajar: b => mueve(b, 1),
   compartir: b => compartir(b.dataset.k),
@@ -651,6 +697,7 @@ async function iniciar() {
     vista.innerHTML = '<div class="intro"><h1>No se pudieron cargar las canciones</h1><p>Revisa tu conexión y vuelve a intentarlo.</p></div><button class="btn fuerte ancho" onclick="location.reload()">Reintentar</button>';
     return;
   }
+  $("#version").textContent = "Versión " + VERSION;
   E = leer(); pintar();
   addEventListener("hashchange", () => { if (hoja.open) hoja.close(); pintar(true); });
   // Si está abierta en otra pestaña, se mantienen iguales.
