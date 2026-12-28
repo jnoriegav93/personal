@@ -1,7 +1,7 @@
 "use strict";
 /* JM Ranking. Las canciones viven en canciones.json; aquí solo se guarda el orden de cada persona (localStorage). */
 
-const VERSION = "1227.26";    // al publicar, cambiarla también en index.html y sw.js (?v=)
+const VERSION = "1227.27";    // al publicar, cambiarla también en index.html y sw.js (?v=)
 const CLAVE = "jmranking:v1";
 const $ = s => document.querySelector(s);
 const vista = $("#vista"), hoja = $("#hoja"), cuerpo = $("#hojaCuerpo");
@@ -339,7 +339,23 @@ function perfil() {
       <label>Sexo<select name="sexo">${op(Object.entries(SEXOS), p.sexo)}</select></label>
       <button class="btn fuerte ancho">Guardar perfil</button></form>
     <div class="bloque"><b>Comparte JM Ranking</b><p class="suave" style="margin:4px 0 12px">Se envía solo el enlace de la página, no tu perfil ni tu ranking.</p>
-      <button class="btn ancho" data-a="compartirPagina">${I.compartir}Compartir la página</button></div>`);
+      <button class="btn ancho" data-a="compartirPagina">${I.compartir}Compartir la página</button></div>
+    <div class="bloque"><b>Apoya la página</b><p class="suave" style="margin:4px 0 12px">Un aporte voluntario para mantenerla y seguir uniendo a la comunidad.</p>
+      <button class="btn ancho" data-a="apoyar">Ver cómo apoyar</button></div>`);
+}
+const APOYO = { kofi: "https://ko-fi.com/j3nvpe", lemon: "$jnoriegav" };
+function apoyar() {
+  abrir(`<div class="cab"><div><h2>Apoya la página</h2></div>${cerrarBtn}</div>
+    <p>JM Ranking es gratis y la hace un fan para la comunidad. Tu aporte ayuda a mantenerla y mejorarla. Es voluntario: sin aportar tienes exactamente lo mismo.</p>
+    <p class="suave" style="margin-top:8px">El dinero es para el creador de esta página, no para José Madero ni su equipo.</p>
+    <div class="bloque"><b>Desde Perú</b><p class="suave" style="margin-top:4px">Con Lemon, Yape o Plin. El monto lo eliges tú; S/ 2, 3 o 5 ya ayudan.</p>
+      <img class="qr" src="qr-lemon.png" width="220" height="220" alt="Código QR para aportar. El destino es Lemon Cash.">
+      <p class="suave nota">Al pagar puede salir "Lemon Cash" como destino. Si estás en este mismo celular, guarda el QR y súbelo desde tu galería en la app con la que pagas.</p>
+      <div class="par"><a class="btn" href="qr-lemon.png" download="apoyo-jm-ranking.png">Guardar QR</a><button class="btn" id="copiarLemon">Copiar ${APOYO.lemon}</button></div>
+      <p class="suave nota">${APOYO.lemon} es el usuario para enviar de Lemon a Lemon.</p></div>
+    <div class="bloque"><b>Desde otros países</b><p class="suave" style="margin:4px 0 12px">Con PayPal, a través de Ko-fi.</p>
+      <a class="btn fuerte ancho" href="${APOYO.kofi}" target="_blank" rel="noopener noreferrer">Apoyar en Ko-fi</a></div>`);
+  $("#copiarLemon").onclick = async () => { try { await navigator.clipboard.writeText(APOYO.lemon); avisar("Usuario copiado"); } catch { prompt("Copia este usuario:", APOYO.lemon); } };
 }
 const enlacePagina = () => new URL("./", location.href.split(/[?#]/)[0]).href;
 // Texto que acompaña a la imagen e invita a usar la app
@@ -758,7 +774,7 @@ let votando = false;
 const ACCIONES = {
   tutorial: () => { paso = 0; tutorial(); },
   pasoTutorial: b => { paso += +b.dataset.v; tutorial(); $("#hoja .fuerte").focus({ preventScroll: true }); },
-  ajustes, perfil, compartirPagina, infoSonido, cerrar: () => hoja.close(),
+  ajustes, perfil, apoyar, compartirPagina, infoSonido, cerrar: () => hoja.close(),
   oir: b => oir(b.dataset.id),
   oirDesdeHoja: b => { hoja.close(); oir(b.dataset.id); },
   info: b => info(b.dataset.id || b.closest("li").dataset.id, b.dataset.k),
