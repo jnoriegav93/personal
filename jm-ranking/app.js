@@ -1,7 +1,7 @@
 "use strict";
 /* JM Ranking. Las canciones viven en canciones.json; aquí solo se guarda el orden de cada persona (localStorage). */
 
-const VERSION = "1227.24";    // al publicar, cambiarla también en index.html y sw.js (?v=)
+const VERSION = "1227.25";    // al publicar, cambiarla también en index.html y sw.js (?v=)
 const CLAVE = "jmranking:v1";
 const $ = s => document.querySelector(s);
 const vista = $("#vista"), hoja = $("#hoja"), cuerpo = $("#hojaCuerpo");
@@ -68,12 +68,22 @@ function limpiar(x) {
   for (const [k, l] of Object.entries(x.albumes || {})) if (ALBUM.has(k) && textos(l)) e.albumes[k] = textos(l);
   e.discos = textos(x.discos); e.total = textos(x.total);
   e.extras = (textos(x.extras) || []).filter(k => ALBUM.has(k));
-  e.campeonas = (Array.isArray(x.campeonas) ? x.campeonas : []).filter(id => CANCION.has(id)).slice(0, 5);
+  // Torneos terminados, del más nuevo al más viejo. Los de antes de 1227.25 solo guardaron el id de la campeona.
+  e.campeonas = (Array.isArray(x.campeonas) ? x.campeonas : []).map(c => {
+    if (typeof c === "string") return CANCION.has(c) ? c : null;
+    const t = limpiarTorneo(c); return t && terminado(t) ? { ...t, fecha: Number.isFinite(c.fecha) ? c.fecha : 0 } : null;
+  }).filter(Boolean).slice(0, MAX_TORNEOS);
   e.perfil = limpiarPerfil(x.perfil);
-  const t = x.torneo, s = t && textos(t.siembra);
-  if (s && [16, 32, 64].includes(s.length) && s.every(id => CANCION.has(id)) && Array.isArray(t.votos) && t.votos.length < s.length && t.votos.every(v => v === 0 || v === 1))
-    e.torneo = { siembra: s, votos: t.votos };
+  e.torneo = limpiarTorneo(x.torneo);
+  // El último torneo terminado todavía está completo: se recupera entero
+  if (e.torneo && terminado(e.torneo) && e.campeonas[0] === jugar(e.torneo).campeona) e.campeonas[0] = { ...e.torneo, fecha: 0 };
   return e;
+}
+const MAX_TORNEOS = 20, terminado = t => t.votos.length === t.siembra.length - 1;
+function limpiarTorneo(t) {
+  const s = t && textos(t.siembra);
+  return s && [16, 32, 64].includes(s.length) && s.every(id => CANCION.has(id)) && Array.isArray(t.votos) && t.votos.length < s.length && t.votos.every(v => v === 0 || v === 1)
+    ? { siembra: s, votos: t.votos } : null;
 }
 function limpiarPerfil(p) {
   if (!p || typeof p !== "object") return null;
@@ -331,7 +341,7 @@ const enlacePagina = () => new URL("./", location.href.split(/[?#]/)[0]).href;
 // Texto que acompaña a la imagen e invita a usar la app
 function textoCompartir(k) {
   const n = id => (k === "discos" ? ALBUM : CANCION).get(id).nombre, fin = `JM Ranking (gratis, hecho por un fan): ${enlacePagina()}`;
-  if (k === "torneo") return `🏆 "${n(jugar(E.torneo).campeona)}" ganó mi torneo de canciones de ${artista}. ¿Cuál ganaría el tuyo?\n\nJuégalo en ${fin}`;
+  if (k.startsWith("torneo")) return `🏆 "${n(partida(k).campeona)}" ganó mi torneo de canciones de ${artista}. ¿Cuál ganaría el tuyo?\n\nJuégalo en ${fin}`;
   const top = lista(k).slice(0, 3).map((id, i) => `${i + 1}. ${n(id)}`).join("\n");
   const de = k === "discos" ? `Mis discos favoritos de ${artista}` : k === "total" ? `Mi top de canciones de ${artista}` : `Mi ranking de "${ALBUM.get(k.slice(6)).nombre}", de ${artista}`;
   return `🎵 ${de}:\n${top}\n\n¿Y el tuyo? Ármalo en ${fin}`;
@@ -461,9 +471,21 @@ function jugar({ siembra, votos }) {
   }
   return { campeona: vivos[0], hist, columnas };
 }
+// "torneo" es el actual; "torneo:3", el cuarto de la lista de anteriores. Sin hist, solo se conoce la campeona.
+function partida(k) {
+  const t = k === "torneo" ? E.torneo : E.campeonas[+k.slice(7)];
+  return typeof t === "string" ? { campeona: t } : jugar(t);
+}
+function anteriores(desde) {
+  const l = E.campeonas.slice(desde); if (!l.length) return "";
+  return `<h2 class="seccion">Torneos anteriores</h2><ul class="camino anteriores">${l.map((t, i) => {
+    const k = "torneo:" + (i + desde), c = CANCION.get(partida(k).campeona), n = t.siembra?.length;
+    const datos = [c.album.nombre, n && `${n} canciones`, t.fecha && new Date(t.fecha).toLocaleDateString("es", { day: "numeric", month: "short", year: "numeric" })].filter(Boolean).join(" · ");
+    return `<li><div><b>${esc(c.nombre)}</b><small>${esc(datos)}</small></div><button class="redondo" data-a="compartir" data-k="${k}" aria-label="Compartir el torneo que ganó ${esc(c.nombre)}">${I.compartir}</button></li>`;
+  }).join("")}</ul>${l.some(t => typeof t === "string") ? '<p class="suave nota">De los torneos más antiguos solo se guardó la campeona, así que se comparten con un solo diseño.</p>' : ""}`;
+}
 function inicioTorneo() {
   const n = base("total").length, tams = [16, 32, 64].filter(x => x <= n);
-  const ant = E.campeonas.map(id => `<li><b>${esc(CANCION.get(id).nombre)}</b><span>${esc(CANCION.get(id).album.nombre)}</span></li>`).join("");
   return `<div class="intro"><h1>Torneo de la mejor canción</h1><p>Dos canciones, eliges una, y así hasta que quede la campeona. Puedes salir y seguir después.</p></div>
     <form id="fTorneo"><fieldset class="opciones"><legend>¿Cuántas canciones compiten?</legend><div class="fila">
       ${tams.map(x => `<label><input type="radio" name="n" value="${x}" ${x === tams[Math.min(1, tams.length - 1)] ? "checked" : ""}><span>${x}<small>${x - 1} duelos</small></span></label>`).join("")}</div></fieldset>
@@ -471,7 +493,7 @@ function inicioTorneo() {
       <label><input type="radio" name="q" value="top" checked><span>Mis mejores<small>según tus rankings</small></span></label>
       <label><input type="radio" name="q" value="azar"><span>Al azar<small>entran por sorteo</small></span></label></div></fieldset>
     <button class="btn fuerte ancho">Empezar torneo</button></form>
-    ${ant ? `<h2 class="seccion">Campeonas anteriores</h2><ul class="camino">${ant}</ul>` : ""}`;
+    ${anteriores(0)}`;
 }
 function carta(id, v) {
   const c = CANCION.get(id);
@@ -487,7 +509,7 @@ function finTorneo({ campeona, hist }) {
     <div class="pila"><button class="btn fuerte ancho" data-a="compartir" data-k="torneo">${I.compartir}Compartir resultados</button>
       ${E.total && lista("total")[0] !== campeona ? '<button class="btn ancho" data-a="coronar">Ponerla n.º 1 en mi ranking total</button>' : ""}
       <button class="btn ancho" data-a="otroTorneo">Jugar otro torneo</button></div>
-    <h2 class="seccion">Así llegó</h2><ul class="camino">${suyo.map(h => `<li><b>Venció a ${esc(CANCION.get(h.pierde).nombre)}</b><span>${nombreRonda(h.ronda)}</span></li>`).join("")}</ul>`;
+    <h2 class="seccion">Así llegó</h2><ul class="camino">${suyo.map(h => `<li><b>Venció a ${esc(CANCION.get(h.pierde).nombre)}</b><span>${nombreRonda(h.ronda)}</span></li>`).join("")}</ul>${anteriores(1)}`;
 }
 vista.addEventListener("submit", e => {
   e.preventDefault(); if (e.target.id !== "fTorneo") return;
@@ -659,14 +681,14 @@ async function llaves(cols, nombre, W, H) {
   return L.cv;
 }
 
-let urlPrevia, disenoElegido = "campeona", turno = 0;
+let urlPrevia, disenoElegido = "campeona", claveCompartida, turno = 0;
 async function compartir(k) {
-  const torneo = k === "torneo", yo = ++turno, d = disenoElegido;
-  const elegir = torneo ? `<div class="disenos" role="group" aria-label="Diseño de la imagen">${Object.entries(DISENOS).map(([id, [n]]) => `<button class="chico" data-a="diseno" data-id="${id}" aria-pressed="${id === d}">${n}</button>`).join("")}</div>` : "";
+  const torneo = k.startsWith("torneo") && partida(k), yo = ++turno, d = torneo && !torneo.hist ? "campeona" : disenoElegido; claveCompartida = k;
+  const elegir = torneo?.hist ? `<div class="disenos" role="group" aria-label="Diseño de la imagen">${Object.entries(DISENOS).map(([id, [n]]) => `<button class="chico" data-a="diseno" data-id="${id}" aria-pressed="${id === d}">${n}</button>`).join("")}</div>` : "";
   const cab = `<div class="cab"><div><h2>Compartir</h2></div>${cerrarBtn}</div>${elegir}`, giro = $(".disenos")?.scrollLeft || 0;
   const mostrar = html => { abrir(cab + html); const f = $(".disenos"); if (f) { f.scrollLeft = giro; f.querySelector('[aria-pressed="true"]').scrollIntoView({ block: "nearest", inline: "nearest" }); } };
   mostrar('<div class="marcoPrevia"><p class="cargando">Creando imagen…</p></div>');
-  let blob; try { blob = torneo ? await aBlob(await DISENOS[d][1](jugar(E.torneo))) : await imagen(k); if (!blob) throw new Error("sin imagen"); }
+  let blob; try { blob = torneo ? await aBlob(await DISENOS[d][1](torneo)) : await imagen(k); if (!blob) throw new Error("sin imagen"); }
   catch (e) { console.error(e); if (yo === turno && hoja.open) mostrar("<p>No se pudo crear la imagen. Cierra y vuelve a intentarlo.</p>"); return; }
   if (yo !== turno || !hoja.open) return;
   const f = new File([blob], torneo ? `mi-torneo-${d}.png` : "mi-jm-ranking.png", { type: "image/png" }), puede = navigator.canShare?.({ files: [f] }), texto = textoCompartir(k);
@@ -690,7 +712,7 @@ const ACCIONES = {
   info: b => info(b.dataset.id || b.closest("li").dataset.id, b.dataset.k),
   subir: b => mueve(b, -1), bajar: b => mueve(b, 1),
   compartir: b => compartir(b.dataset.k),
-  diseno: b => { disenoElegido = b.dataset.id; compartir("torneo"); },
+  diseno: b => { disenoElegido = b.dataset.id; compartir(claveCompartida); },
   deshacer(b) { const k = b.dataset.k; if (!deshacer[k]?.length) return; poner(k, deshacer[k].pop()); guardar(); repintar(); },
   restablecer(b) {
     const k = b.dataset.k, que = k === "discos" ? "de tus discos" : `de "${esc(ALBUM.get(k.slice(6)).nombre)}"`;
@@ -712,7 +734,7 @@ const ACCIONES = {
     b.closest(".carta").classList.add("gana");
     document.querySelectorAll(".carta").forEach(c => c.classList.contains("gana") || c.classList.add("pierde"));
     E.torneo.votos.push(+b.dataset.v); const j = jugar(E.torneo);
-    if (j.campeona) E.campeonas = [j.campeona, ...E.campeonas].slice(0, 5);
+    if (j.campeona) E.campeonas = [{ siembra: [...E.torneo.siembra], votos: [...E.torneo.votos], fecha: Date.now() }, ...E.campeonas].slice(0, MAX_TORNEOS);
     guardar();
     setTimeout(() => { votando = false; if (ruta[0] === "torneo") pintar(j.campeona); }, 380);
   },

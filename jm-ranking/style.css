@@ -162,6 +162,10 @@ body.con-sonido { padding-bottom: calc(var(--nav) + 110px); }
 .camino { list-style: none; padding: 0; margin: 8px 0 22px; }
 .camino li { display: flex; justify-content: space-between; gap: 14px; padding: 11px 0; border-bottom: 1px solid var(--linea); }
 .camino span { color: var(--suave); flex: none; font-size: 14px; }
+.anteriores li { align-items: center; padding: 7px 0; }
+.anteriores div { min-width: 0; overflow-wrap: anywhere; }
+.anteriores small { display: block; color: var(--suave); margin-top: 3px; font-size: 14px; }
+.anteriores .redondo { flex: none; }
 
 /* Hoja inferior */
 dialog { border: 0; padding: 0; margin: auto auto 0; width: 100%; max-width: 600px; max-height: 88dvh; background: var(--panel); color: var(--tinta); border-radius: 22px 22px 0 0; overscroll-behavior: contain; }
