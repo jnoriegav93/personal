@@ -1,7 +1,7 @@
 "use strict";
 /* JM Ranking. Las canciones viven en canciones.json; aquí solo se guarda el orden de cada persona (localStorage). */
 
-const VERSION = "1227.20";    // al publicar, cambiarla también en index.html y sw.js (?v=)
+const VERSION = "1227.21";    // al publicar, cambiarla también en index.html y sw.js (?v=)
 const CLAVE = "jmranking:v1";
 const $ = s => document.querySelector(s);
 const vista = $("#vista"), hoja = $("#hoja"), cuerpo = $("#hojaCuerpo");
@@ -323,7 +323,14 @@ function perfil() {
       <label>Edad<input name="edad" type="number" inputmode="numeric" min="5" max="110" value="${esc(p.edad)}"></label>
       <label>País<select name="pais">${op(PAISES.map(c => [c, dn.of(c)]), p.pais)}</select></label>
       <label>Sexo<select name="sexo">${op(Object.entries(SEXOS), p.sexo)}</select></label>
-      <button class="btn fuerte ancho">Guardar perfil</button></form>`);
+      <button class="btn fuerte ancho">Guardar perfil</button></form>
+    <div class="bloque"><b>Comparte JM Ranking</b><p class="suave" style="margin:4px 0 12px">Se envía solo el enlace de la página, no tu perfil ni tu ranking.</p>
+      <button class="btn ancho" data-a="compartirPagina">${I.compartir}Compartir la página</button></div>`);
+}
+async function compartirPagina() {
+  const url = new URL("./", location.href.split(/[?#]/)[0]).href, datos = { title: "JM Ranking", text: `Ordena a tu gusto las canciones de ${artista} y arma tu torneo:`, url };
+  if (navigator.share) { try { return await navigator.share(datos); } catch (e) { if (e.name === "AbortError") return; } }
+  try { await navigator.clipboard.writeText(url); avisar("Enlace copiado"); } catch { prompt("Copia este enlace:", url); }
 }
 function confirmar(titulo, texto, si, accion) {
   abrir(`<div class="cab"><div><h2>${titulo}</h2></div></div><p class="suave">${texto}</p>
@@ -637,7 +644,7 @@ async function compartir(k) {
 /* ---------- Acciones ---------- */
 let votando = false;
 const ACCIONES = {
-  ajustes, perfil, infoSonido, cerrar: () => hoja.close(),
+  ajustes, perfil, compartirPagina, infoSonido, cerrar: () => hoja.close(),
   oir: b => oir(b.dataset.id),
   oirDesdeHoja: b => { hoja.close(); oir(b.dataset.id); },
   info: b => info(b.dataset.id || b.closest("li").dataset.id, b.dataset.k),
