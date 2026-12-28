@@ -1,0 +1,105 @@
+<!DOCTYPE html>
+<html lang="es">
+<head>
+  <meta charset="UTF-8">
+  <title>Dispositivos</title>
+  <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+  <meta name="robots" content="noindex, nofollow">
+  <meta name="referrer" content="no-referrer">
+  <meta http-equiv="Content-Security-Policy" content="default-src 'none'; script-src 'self' 'unsafe-inline'; style-src 'unsafe-inline'; connect-src 'self'; base-uri 'none'; form-action 'none'">
+  <meta name="theme-color" content="#020617">
+  <style>
+    :root { color-scheme: dark; }
+    * { box-sizing: border-box; }
+    [hidden] { display: none !important; }
+    body { margin: 0 auto; max-width: 560px; padding: 24px 18px 60px; background: #020617; color: #f1f5f9; font: 16px/1.5 system-ui, sans-serif; }
+    h1 { font-size: 26px; margin: 0 0 6px; } h2 { font-size: 19px; margin: 32px 0 8px; }
+    p { margin: 0 0 12px; color: #cbd5e1; }
+    label { display: block; font-weight: 600; margin: 16px 0 6px; }
+    input, textarea { width: 100%; font: inherit; color: inherit; background: #0f172a; border: 1px solid #475569; border-radius: 12px; padding: 12px; }
+    textarea { min-height: 110px; resize: vertical; }
+    button, .btn { display: block; width: 100%; min-height: 48px; margin-top: 12px; padding: 12px; font: 600 16px/1.4 system-ui; text-align: center; color: #f1f5f9; background: #1e293b; border: 0; border-radius: 12px; text-decoration: none; cursor: pointer; }
+    .fuerte { background: #3b82f6; color: #020617; }
+    button:disabled { opacity: .5; }
+    :focus-visible { outline: 3px solid #93c5fd; outline-offset: 2px; }
+    ul { list-style: none; padding: 0; margin: 0; }
+    li { display: flex; align-items: center; gap: 12px; padding: 12px 0; border-bottom: 1px solid #1e293b; }
+    li div { flex: 1; min-width: 0; overflow-wrap: anywhere; } li small { display: block; color: #94a3b8; }
+    li button { width: auto; margin: 0; padding: 10px 14px; }
+    #aviso { min-height: 24px; margin-top: 14px; font-weight: 600; color: #fde68a; }
+    #publicar { margin-top: 28px; padding: 18px; border: 2px solid #3b82f6; border-radius: 16px; } #publicar h2 { margin-top: 0; }
+    ol { padding-left: 22px; margin: 0; color: #cbd5e1; }
+  </style>
+</head>
+<body>
+  <h1>Dispositivos aprobados</h1>
+  <form id="entrada">
+    <p>Escribe tu clave maestra. No sale de este dispositivo ni se guarda.</p>
+    <label for="maestra">Clave maestra</label>
+    <input id="maestra" type="password" autocomplete="off" autocapitalize="characters" spellcheck="false" required>
+    <button class="fuerte">Entrar</button>
+  </form>
+  <div id="panel" hidden>
+    <form id="fAprobar">
+      <h2 style="margin-top:12px">Aprobar uno nuevo</h2>
+      <label for="codigo">Mensaje o código recibido por WhatsApp</label>
+      <textarea id="codigo" spellcheck="false" required></textarea>
+      <label for="nombre">¿De quién es?</label>
+      <input id="nombre" maxlength="40" placeholder="Mi celular">
+      <button class="fuerte">Aprobar dispositivo</button>
+    </form>
+    <h2 id="cuantos"></h2>
+    <ul id="lista"></ul>
+  </div>
+  <p id="aviso" role="status" aria-live="polite"></p>
+  <section id="publicar" hidden>
+    <h2>Falta guardarlo en GitHub</h2>
+    <ol><li style="display:list-item;border:0;padding:4px 0">Copia el archivo.</li><li style="display:list-item;border:0;padding:4px 0">Abre GitHub, borra todo el contenido y pega.</li><li style="display:list-item;border:0;padding:4px 0">Toca "Commit changes". Tarda uno o dos minutos.</li></ol>
+    <button id="copiar" class="fuerte">Copiar archivo</button>
+    <a class="btn" target="_blank" rel="noopener noreferrer" href="https://github.com/jnoriegav93/personal/edit/main/dispositivos.json">Abrir en GitHub</a>
+  </section>
+  <a class="btn" href="./" style="margin-top:32px">Volver</a>
+
+  <script type="module">
+    import { leerArchivo, abrirComoAdmin, abrirTexto, aprobar, quitar, buscarCodigo, huella, aTexto } from "./acceso.js?v=1";
+    const $ = id => document.getElementById(id);
+    let datos, llaves;
+    const avisar = t => { $("aviso").textContent = t; };
+    async function ocupar(boton, f) { boton.disabled = true; try { await f(); } catch (e) { console.error(e); avisar("Algo falló. Vuelve a intentarlo."); } finally { boton.disabled = false; } }
+
+    async function pintar() {
+      const n = datos.dispositivos.length;
+      $("cuantos").textContent = n === 1 ? "1 dispositivo" : `${n} dispositivos`;
+      $("lista").replaceChildren(...await Promise.all(datos.dispositivos.map(async d => {
+        const li = document.createElement("li"), t = document.createElement("div"), s = document.createElement("small"), b = document.createElement("button");
+        const nombre = await abrirTexto(llaves.menu, d.nombre);
+        t.textContent = nombre; s.textContent = `${d.id} · ${d.fecha}`; t.append(s);
+        b.textContent = "Quitar"; b.setAttribute("aria-label", "Quitar " + nombre);
+        b.onclick = () => confirm(`¿Quitar el acceso a "${nombre}"?`) && ocupar(b, async () => {
+          ({ datos, llaves } = await quitar(datos, llaves, d.codigo)); await pintar(); cambio(`Quitaste "${nombre}".`);
+        });
+        li.append(t, b); return li;
+      })));
+    }
+    function cambio(t) { avisar(t + " Ahora guárdalo en GitHub."); $("publicar").hidden = false; $("publicar").scrollIntoView({ block: "nearest" }); }
+
+    $("entrada").onsubmit = e => { e.preventDefault(); ocupar(e.submitter, async () => {
+      avisar("Comprobando…");
+      try { datos = await leerArchivo(); } catch { return avisar("No se pudo leer el archivo. Revisa tu conexión."); }
+      try { llaves = await abrirComoAdmin(datos, $("maestra").value); } catch { return avisar("La clave maestra no es correcta."); }
+      $("maestra").value = ""; $("entrada").hidden = true; $("panel").hidden = false; avisar(""); await pintar();
+    }); };
+    $("fAprobar").onsubmit = e => { e.preventDefault(); ocupar(e.submitter, async () => {
+      const c = buscarCodigo($("codigo").value);
+      if (!c) return avisar("No encuentro un código completo. Pega el mensaje entero.");
+      const nombre = $("nombre").value.trim() || "Sin nombre";
+      try { datos = await aprobar(datos, llaves, c, nombre); } catch { return avisar("Ese código no es válido. Pide que lo envíen de nuevo."); }
+      $("codigo").value = $("nombre").value = ""; await pintar(); cambio(`Aprobaste "${nombre}" (${await huella(c)}).`);
+    }); };
+    $("copiar").onclick = async e => {
+      try { await navigator.clipboard.writeText(aTexto(datos)); e.target.textContent = "Archivo copiado"; } catch { avisar("El navegador no dejó copiar. Prueba con Chrome o Safari."); }
+      setTimeout(() => e.target.textContent = "Copiar archivo", 2500);
+    };
+  </script>
+</body>
+</html>

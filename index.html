@@ -2,7 +2,9 @@
 <html lang="es">
 <head>
   <meta charset="UTF-8">
-  <title>JNV - Mis Aplicaciones</title>
+  <title>JNV</title>
+  <meta name="robots" content="noindex, nofollow">
+  <meta http-equiv="Content-Security-Policy" content="default-src 'self'; script-src 'self' 'unsafe-inline'; style-src 'self' 'unsafe-inline'; img-src 'self' data:; connect-src 'self' https://api.github.com; object-src 'none'; base-uri 'none'">
   <meta name="viewport" content="width=device-width, initial-scale=1.0, viewport-fit=cover">
   <meta http-equiv="Cache-Control" content="no-cache, no-store, must-revalidate">
 <meta http-equiv="Pragma" content="no-cache">
@@ -11,13 +13,9 @@
 <meta name="theme-color" content="#020617">
 <link rel="apple-touch-icon" href="icon-192.png">
 
-  <script src="https://cdn.tailwindcss.com"></script>
-
-  <script>
-    tailwind.config = { darkMode: 'class' }
-  </script>
-
+  <link rel="stylesheet" href="menu.css?v=1">
   <style>
+    [hidden] { display: none !important; }
     html, body {
   height: 100%;
 }
@@ -72,6 +70,7 @@
     /* 💡 reflejo dinámico */
     .glass::before {
       content: "";
+      pointer-events: none; /* el brillo no debe tapar los botones */
       position: absolute;
       inset: 0;
       background: radial-gradient(
@@ -106,21 +105,42 @@
 
 <body class="text-gray-100">
 
+  <!-- 🔒 ACCESO: lo único que ve un dispositivo sin aprobar -->
+  <section id="candado" class="min-h-screen max-w-md mx-auto flex flex-col justify-center px-6 py-10" hidden>
+    <div class="glass rounded-3xl p-6 shadow-xl">
+      <h1 class="text-xl font-semibold">Acceso restringido</h1>
+      <p id="motivo" class="mt-2 text-white/80" role="status"></p>
+      <div id="solicitud" hidden>
+        <p class="mt-5 text-sm text-white/70">Este dispositivo</p>
+        <p id="huella" class="text-2xl font-semibold tracking-wider"></p>
+        <a id="whatsapp" target="_blank" rel="noopener noreferrer" class="mt-5 flex items-center justify-center rounded-xl bg-green-500 text-black font-semibold px-4 py-3">Solicitar acceso por WhatsApp</a>
+        <button id="copiar" class="mt-3 w-full rounded-xl bg-white/10 px-4 py-3 font-medium">Copiar código</button>
+      </div>
+      <button id="revisar" class="mt-3 w-full rounded-xl bg-white/10 px-4 py-3 font-medium">Ya me aprobaron, actualizar</button>
+    </div>
+  </section>
+
   <!-- 📱 SCROLL SOLO AQUÍ -->
-  <div class="app-scroll max-w-md mx-auto flex flex-col">
+  <div id="menu" hidden class="app-scroll max-w-md mx-auto flex flex-col">
 
     <!-- HEADER -->
     <header class="flex items-center justify-between px-4 pt-6 pb-4 sticky top-0 z-10">
 
       <div class="flex items-center gap-3">
         <img src="icon-192.png" class="w-10 h-10 rounded-xl shadow">
-        <h1 class="text-lg font-semibold">Mis Aplicaciones</h1>
+        <h1 id="titulo" class="text-lg font-semibold"></h1>
       </div>
 
+      <div class="flex gap-2">
+      <a href="admin.html" aria-label="Administrar dispositivos"
+        class="w-10 h-10 flex items-center justify-center rounded-xl glass shadow">
+        🔑
+      </a>
       <button id="themeToggle"
         class="w-10 h-10 flex items-center justify-center rounded-xl glass shadow">
         🌙
       </button>
+      </div>
 
     </header>
 
@@ -141,9 +161,9 @@
 
   </div>
 
-  <script>
-    const USER = "jnoriegav93";
-    const REPO = "personal";
+  <script type="module">
+    import { miDispositivo, leerArchivo, entrar, huella } from "./acceso.js?v=1";
+    const WHATSAPP = "51993723487";
 
     const html = document.documentElement;
     const toggle = document.getElementById("themeToggle");
@@ -169,14 +189,17 @@
 
     const container = document.getElementById("appContainer");
 
-    async function loadApps() {
-      const res = await fetch(`https://api.github.com/repos/${USER}/${REPO}/contents`);
-      const data = await res.json();
-
-      const folders = data.filter(item =>
-        item.type === "dir" &&
-        !item.name.startsWith(".")
-      );
+    // "contenido" sale del menú cifrado: título, de dónde leer las carpetas y una lista de reserva
+    async function loadApps(contenido) {
+      let folders;
+      try {
+        const res = await fetch(contenido.fuente);
+        if (!res.ok) throw new Error(res.status);
+        folders = (await res.json()).filter(item => item.type === "dir" && !item.name.startsWith("."));
+      } catch {
+        folders = contenido.apps.map(name => ({ name }));
+      }
+      container.replaceChildren();
 
       folders.forEach((folder, i) => {
 
@@ -220,13 +243,58 @@
       });
     }
 
+    window.createFallbackIcon = createFallbackIcon; // lo usa el onerror de los iconos
     function createFallbackIcon() {
       const div = document.createElement("div");
       div.innerHTML = icons.default;
       return div;
     }
 
-    loadApps();
+    const $ = id => document.getElementById(id);
+    let yo, ocupado = false, dentro = false;
+
+    function bloquear(texto, conSolicitud) {
+      $("motivo").textContent = texto;
+      $("solicitud").hidden = !conSolicitud;
+      $("candado").hidden = false;
+    }
+
+    async function verificar() {
+      if (ocupado || dentro) return;
+      ocupado = true;
+      try {
+        if (!window.crypto?.subtle || !window.indexedDB) return bloquear("Este navegador no permite el acceso seguro. Usa Chrome, Safari, Edge o Firefox actualizado, sin modo incógnito.");
+        try { yo ||= await miDispositivo(); }
+        catch { return bloquear("No se pudo guardar la llave de este dispositivo. Sal del modo incógnito e inténtalo de nuevo."); }
+        const id = await huella(yo.codigo);
+        $("huella").textContent = id;
+        $("whatsapp").href = `https://wa.me/${WHATSAPP}?text=` + encodeURIComponent(`Hola, solicito acceso. Soy: \nDispositivo: ${id}\nCódigo: ${yo.codigo}`);
+        let datos;
+        try { datos = await leerArchivo(); }
+        catch { return bloquear("No se pudo comprobar el acceso. Revisa tu conexión y vuelve a intentarlo."); }
+        let contenido = null;
+        try { contenido = await entrar(datos, yo); } catch (e) { console.error(e); }
+        if (!contenido) return bloquear("Este dispositivo no está aprobado. Envía la solicitud y, cuando te confirmen, actualiza la página.", true);
+        dentro = true;
+        document.title = $("titulo").textContent = contenido.titulo;
+        $("candado").hidden = true;
+        $("menu").hidden = false;
+        await loadApps(contenido);
+      } finally { ocupado = false; }
+    }
+
+    $("revisar").addEventListener("click", async e => {
+      e.target.textContent = "Comprobando…";
+      await verificar();
+      e.target.textContent = "Ya me aprobaron, actualizar";
+    });
+    $("copiar").addEventListener("click", async e => {
+      try { await navigator.clipboard.writeText(yo.codigo); e.target.textContent = "Código copiado"; }
+      catch { prompt("Copia este código:", yo.codigo); }
+      setTimeout(() => e.target.textContent = "Copiar código", 2500);
+    });
+    document.addEventListener("visibilitychange", () => { if (!document.hidden) verificar(); });
+    verificar();
 
     // 🔌 SERVICE WORKER
     if ("serviceWorker" in navigator) {
