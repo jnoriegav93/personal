@@ -1,7 +1,7 @@
 "use strict";
 /* JM Ranking. Las canciones viven en canciones.json; aquí solo se guarda el orden de cada persona (localStorage). */
 
-const VERSION = "1227.27";    // al publicar, cambiarla también en index.html y sw.js (?v=)
+const VERSION = "1228.00";    // al publicar, cambiarla también en index.html y sw.js (?v=)
 const CLAVE = "jmranking:v1";
 const $ = s => document.querySelector(s);
 const vista = $("#vista"), hoja = $("#hoja"), cuerpo = $("#hojaCuerpo");
@@ -766,7 +766,7 @@ function tutorial() {
     <div class="escena e${paso + 1}" aria-hidden="true">${f(a, a[0].canciones)}</div>
     <div class="paso"><h2>${t}</h2><p>${d}</p></div>
     <div class="par"><button class="btn" data-a="pasoTutorial" data-v="-1" ${paso ? "" : "disabled"}>Atrás</button><button class="btn fuerte" data-a="${fin ? "cerrar" : "pasoTutorial"}" data-v="1">${fin ? "Entendido" : "Siguiente"}</button></div>
-    ${fin ? '<p class="suave nota">Todo se guarda solo en este dispositivo. Haz una copia desde el botón de ajustes, arriba a la derecha.</p>' : ""}`);
+    ${fin ? '<p class="suave nota">Puedes guardar una copia de tus rankings desde el botón de ajustes, arriba a la derecha.</p>' : ""}`);
 }
 
 /* ---------- Acciones ---------- */
