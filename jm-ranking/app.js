@@ -1,0 +1,482 @@
+"use strict";
+/* JM Ranking. Las canciones viven en canciones.json; aquí solo se guarda el orden de cada persona (localStorage). */
+
+const CLAVE = "jmranking:v1";
+const $ = s => document.querySelector(s);
+const vista = $("#vista"), hoja = $("#hoja"), cuerpo = $("#hojaCuerpo");
+const esc = t => String(t ?? "").replace(/[&<>"']/g, c => `&#${c.charCodeAt(0)};`);
+
+let artista = "", ALBUMES = [], CANCION = new Map(), ALBUM = new Map();
+let E = null;                 // estado guardado
+const deshacer = {};          // historial por lista, solo mientras la app está abierta
+let puedeGuardar = true;
+
+/* ---------- Iconos y carátulas dibujadas con código ---------- */
+const ico = d => `<svg viewBox="0 0 24 24" aria-hidden="true">${d}</svg>`;
+const I = {
+  info: ico('<circle cx="12" cy="12" r="9"/><path d="M12 11v5M12 7.6v.1"/>'),
+  asa: ico('<path d="M5 9h14M5 15h14"/>'),
+  atras: ico('<path d="M15 5l-7 7 7 7"/>'),
+  undo: ico('<path d="M8 5L4 9l4 4M4 9h10a5 5 0 010 10h-3"/>'),
+  compartir: ico('<path d="M12 15V4M8 7.5L12 4l4 3.5M5 13v6h14v-6"/>'),
+  reset: ico('<path d="M5 12a7 7 0 107-7H8M11 2L8 5l3 3"/>'),
+  arriba: ico('<path d="M12 19V5M6 11l6-6 6 6"/>'),
+  abajo: ico('<path d="M12 5v14M6 13l6 6 6-6"/>'),
+  cerrar: ico('<path d="M6 6l12 12M18 6L6 18"/>'),
+};
+const serie = (n, f) => Array.from({ length: n }, (_, i) => f(i)).join("");
+const lleno = 'fill="currentColor" stroke="none"';
+const MOTIVOS = {
+  arcos: serie(6, i => `<path d="M${8 + i * 7} 100a${42 - i * 7} ${42 - i * 7} 0 01${84 - i * 14} 0"/>`) + serie(6, i => `<path d="M${8 + i * 7} 0a${42 - i * 7} ${42 - i * 7} 0 00${84 - i * 14} 0"/>`),
+  luna: `<circle cx="50" cy="50" r="27" ${lleno}/><circle cx="50" cy="50" r="36"/><path d="M14 16h.1M84 12h.1M90 70h.1M12 78h.1M68 92h.1M34 8h.1"/>`,
+  horizonte: `<path d="M22 58a28 28 0 0156 0z" ${lleno}/><path d="M6 58h88M14 68h72M24 78h52M36 88h28"/>`,
+  ventanas: serie(4, i => `<path d="M${9 + i * 22} 90V${40 - (i % 2) * 14}a8 8 0 0116 0V90z"/>`),
+  rayos: serie(12, i => { const a = i * Math.PI / 6, c = Math.cos(a), s = Math.sin(a); return `<path d="M${(50 + 20 * c).toFixed(1)} ${(50 + 20 * s).toFixed(1)}L${(50 + 42 * c).toFixed(1)} ${(50 + 42 * s).toFixed(1)}"/>`; }) + `<circle cx="50" cy="50" r="11" ${lleno}/>`,
+  montes: `<path d="M-4 84L30 34l22 32 16-22 36 40z" ${lleno}/><path d="M4 64L30 24l20 29 18-25 28 36M8 94h84"/>`,
+  sobre: '<path d="M12 26h76v50H12zM12 26l38 30 38-30M12 76l28-28M88 76L60 48"/>',
+  anillos: '<circle cx="38" cy="42" r="26"/><circle cx="62" cy="58" r="26"/><circle cx="38" cy="42" r="14"/><circle cx="62" cy="58" r="14"/>',
+  ondas: serie(7, i => `<path d="M-4 ${20 + i * 11}q13-13 27 0t27 0 27 0 27 0"/>`),
+  monedas: serie(9, i => `<circle cx="${22 + (i % 3) * 28}" cy="${22 + (i / 3 | 0) * 28}" r="10" ${i % 2 ? lleno : ""}/>`),
+};
+const motivo = al => `<svg viewBox="0 0 100 100" aria-hidden="true">${MOTIVOS[al.motivo] || MOTIVOS.anillos}</svg>`;
+const claro = hex => { const n = parseInt(hex.slice(1), 16), l = v => (v /= 255) <= .04 ? v / 12.92 : ((v + .055) / 1.055) ** 2.4; return .2126 * l(n >> 16) + .7152 * l(n >> 8 & 255) + .0722 * l(n & 255) > .24; };
+const tinta = al => claro(al.color) ? "#17130c" : "#ffffff";
+const tono = al => `style="--c:${al.color};--t:${tinta(al)}"`;
+const cara = al => `<span class="cara" ${tono(al)}>${motivo(al)}</span>`;
+
+/* ---------- Estado ---------- */
+const vacio = () => ({ v: 1, albumes: {}, discos: null, total: null, extras: [], torneo: null, campeonas: [] });
+const textos = x => Array.isArray(x) ? [...new Set(x.filter(t => typeof t === "string"))] : null;
+
+function limpiar(x) {
+  if (!x || typeof x !== "object" || x.v !== 1) return null;
+  const e = vacio();
+  for (const [k, l] of Object.entries(x.albumes || {})) if (ALBUM.has(k) && textos(l)) e.albumes[k] = textos(l);
+  e.discos = textos(x.discos); e.total = textos(x.total);
+  e.extras = (textos(x.extras) || []).filter(k => ALBUM.has(k));
+  e.campeonas = (Array.isArray(x.campeonas) ? x.campeonas : []).filter(id => CANCION.has(id)).slice(0, 5);
+  const t = x.torneo, s = t && textos(t.siembra);
+  if (s && [16, 32, 64].includes(s.length) && s.every(id => CANCION.has(id)) && Array.isArray(t.votos) && t.votos.length < s.length && t.votos.every(v => v === 0 || v === 1))
+    e.torneo = { siembra: s, votos: t.votos };
+  return e;
+}
+function leer() {
+  try { return limpiar(JSON.parse(localStorage.getItem(CLAVE))) || vacio(); } catch { return vacio(); }
+}
+function guardar() {
+  try { localStorage.setItem(CLAVE, JSON.stringify(E)); }
+  catch { if (puedeGuardar) avisar("Tu navegador no deja guardar. El orden se perderá al cerrar."); puedeGuardar = false; }
+}
+
+const activos = () => ALBUMES.filter(a => a.tipo !== "extra" || E.extras.includes(a.id));
+const base = k =>
+  k === "discos" ? activos().filter(a => a.rankeable !== false).map(a => a.id)
+  : k === "total" ? ordenInicial()
+  : ALBUM.get(k.slice(6)).canciones.map(c => c.id);
+const guardado = k => k.startsWith("album:") ? E.albumes[k.slice(6)] : E[k];
+const poner = (k, l) => { if (!k.startsWith("album:")) E[k] = l; else if (l) E.albumes[k.slice(6)] = l; else delete E.albumes[k.slice(6)]; };
+
+// Orden guardado + canciones nuevas al final; ignora lo que ya no exista o esté apagado.
+function lista(k) {
+  const b = base(k), g = guardado(k);
+  if (!g) return b;
+  const hay = new Set(b), ya = new Set(g);
+  return [...g.filter(id => hay.has(id)), ...b.filter(id => !ya.has(id))];
+}
+// Guarda el orden visible sin perder el sitio de las canciones opcionales apagadas.
+function fijar(k, visibles) {
+  const antes = guardado(k), v = new Set(visibles), cola = [...visibles];
+  (deshacer[k] ||= []).push(antes ? [...antes] : null);
+  poner(k, [...(antes || []).map(id => v.has(id) ? cola.shift() : id), ...cola]);
+  guardar();
+}
+// Primero los n.º 1 de cada disco, luego los n.º 2…, siguiendo el orden de tus discos.
+function ordenInicial() {
+  const puesto = new Map(lista("discos").map((id, i) => [id, i]));
+  return activos()
+    .flatMap(a => lista("album:" + a.id).map((id, i) => ({ id, i, d: puesto.get(a.id) ?? 99 })))
+    .sort((x, y) => x.i - y.i || x.d - y.d).map(x => x.id);
+}
+
+/* ---------- Vistas ---------- */
+const meta = c => [c.con && "con " + c.con, c.duracion].filter(Boolean).join(" · ");
+const nombreAlbum = a => a.nombre + (a.anio ? ` (${a.anio})` : "");
+
+function filas(k, ids, fija) {
+  const discos = k === "discos", total = k === "total", pos = fija && new Map(lista(k).map((id, i) => [id, i]));
+  return ids.map((id, i) => {
+    const c = discos ? ALBUM.get(id) : CANCION.get(id), al = discos ? c : c.album;
+    const sub = discos ? [c.anio, c.canciones.length + " canciones"].filter(Boolean).join(" · ") : total ? al.nombre : meta(c);
+    return `<li data-id="${esc(id)}"><span class="num">${(fija ? pos.get(id) : i) + 1}</span>${discos || total ? cara(al) : ""}
+      <div class="txt"><b>${esc(c.nombre)}</b><small>${esc(sub)}</small></div>
+      <button class="redondo" data-a="info" data-k="${esc(k)}" aria-label="Información de ${esc(c.nombre)}">${I.info}</button>
+      ${fija ? "" : `<button class="asa" aria-label="Mover ${esc(c.nombre)}. Usa las flechas arriba y abajo">${I.asa}</button>`}</li>`;
+  }).join("");
+}
+const herramientas = (k, extra = "") => `<div class="herramientas tres">
+  <button class="chico" data-a="deshacer" data-k="${esc(k)}" ${deshacer[k]?.length ? "" : "disabled"}>${I.undo}Deshacer</button>
+  <button class="chico" data-a="compartir" data-k="${esc(k)}">${I.compartir}Compartir</button>
+  ${extra || `<button class="chico" data-a="restablecer" data-k="${esc(k)}" ${guardado(k) ? "" : "disabled"}>${I.reset}Original</button>`}</div>`;
+
+const VISTAS = {
+  albumes() {
+    const est = ALBUMES.filter(a => a.tipo !== "extra"), ext = ALBUMES.filter(a => a.tipo === "extra");
+    const estado = a => E.albumes[a.id]
+      ? `<small class="listo">N.º 1: ${esc(CANCION.get(lista("album:" + a.id)[0]).nombre)}</small>`
+      : `<small>${a.canciones.length} canciones por ordenar</small>`;
+    return `<div class="intro"><h1>Elige un disco y ordénalo</h1>
+        <p>Arrastra las canciones de ${esc(artista)} hasta dejarlas a tu gusto. Es solo por diversión: aquí no hay respuestas correctas.</p></div>
+      <div class="rejilla">${est.map(a => `<a class="disco" href="#/album/${a.id}">${cara(a)}<strong>${esc(a.nombre)}</strong>${estado(a)}</a>`).join("")}</div>
+      ${ext.length ? `<h2 class="seccion">Extras</h2><p class="suave">Actívalos para que cuenten en el ranking total y en el torneo.</p>
+      ${ext.map(a => `<div class="opcional"><a href="#/album/${a.id}">${cara(a)}<span>${esc(a.nombre)}${estado(a)}</span></a>
+        <button class="palanca" role="switch" aria-checked="${E.extras.includes(a.id)}" data-a="extra" data-id="${a.id}" aria-label="Incluir ${esc(a.nombre)}"></button></div>`).join("")}` : ""}`;
+  },
+  album(id) {
+    const a = ALBUM.get(id); if (!a) return VISTAS.albumes();
+    const k = "album:" + id;
+    return `<div class="portada" ${tono(a)}>${motivo(a)}<a class="volver" href="#/albumes">${I.atras}Discos</a>
+        <div><h1>${esc(a.nombre)}</h1><p>${[a.anio, a.canciones.length + " canciones"].filter(Boolean).join(" · ")}</p></div></div>
+      ${herramientas(k)}<ol class="lista" data-k="${k}">${filas(k, lista(k))}</ol>`;
+  },
+  discos() {
+    return `<div class="intro"><h1>Tus discos, en orden</h1><p>Arrastra desde las dos rayas de la derecha.</p></div>
+      ${herramientas("discos")}<ol class="lista" data-k="discos">${filas("discos", lista("discos"))}</ol>`;
+  },
+  total() {
+    const n = base("total").length;
+    if (!E.total) {
+      const est = activos(), hechos = est.filter(a => E.albumes[a.id]).length;
+      return `<div class="intro"><h1>Tu ranking total</h1>
+        <p>Para que no ordenes ${n} canciones desde cero, lo armamos con lo que ya elegiste: primero tus n.º 1 de cada disco, después tus n.º 2, y así. Luego lo ajustas.</p></div>
+        <p style="margin-bottom:20px"><b>Llevas ${hechos} de ${est.length} discos ordenados.</b> ${hechos < est.length ? "Puedes armarlo ya; de los que faltan se usa el orden original." : "Todo listo para armarlo."}</p>
+        <div class="pila"><button class="btn fuerte ancho" data-a="armar">Armar mi ranking total</button>
+        ${hechos < est.length ? '<a class="btn ancho" href="#/albumes">Ordenar más discos</a>' : ""}</div>`;
+    }
+    return `<div class="intro"><h1>Tu ranking total</h1><p>${n} canciones. Para saltos largos, toca ⓘ y escribe el puesto.</p></div>
+      <input class="buscar" type="search" placeholder="Buscar una canción" aria-label="Buscar una canción">
+      ${herramientas("total", `<button class="chico" data-a="armar" aria-label="Armar de nuevo">${I.reset}Rearmar</button>`)}
+      <ol class="lista" data-k="total">${filas("total", lista("total"))}</ol>`;
+  },
+  torneo() {
+    const t = E.torneo;
+    if (!t) return inicioTorneo();
+    const j = jugar(t);
+    return j.campeona ? finTorneo(j) : duelo(j);
+  },
+};
+
+let ruta = [];
+function pintar(arriba) {
+  ruta = location.hash.replace(/^#\/?/, "").split("/");
+  let nombre = Object.hasOwn(VISTAS, ruta[0]) ? ruta[0] : "albumes";
+  vista.innerHTML = VISTAS[nombre](ruta[1]);
+  document.querySelectorAll(".pestanas a").forEach(a => {
+    const es = a.hash === "#/" + (nombre === "album" ? "albumes" : nombre);
+    es ? a.setAttribute("aria-current", "page") : a.removeAttribute("aria-current");
+  });
+  if (arriba) { scrollTo(0, 0); vista.focus({ preventScroll: true }); }
+}
+
+/* ---------- Arrastrar ---------- */
+function refrescarFila(ol) {
+  [...ol.children].forEach((li, i) => li.querySelector(".num").textContent = i + 1);
+  document.querySelectorAll('[data-a="deshacer"],[data-a="restablecer"]').forEach(b =>
+    b.disabled = b.dataset.a === "deshacer" ? !deshacer[b.dataset.k]?.length : !guardado(b.dataset.k));
+}
+function soltar(ol, li, a) {
+  const de = [...ol.children].indexOf(li);
+  if (de === a) return;
+  const ids = lista(ol.dataset.k); ids.splice(a, 0, ids.splice(de, 1)[0]);
+  li.remove(); ol.insertBefore(li, ol.children[a] || null);
+  fijar(ol.dataset.k, ids); refrescarFila(ol);
+}
+vista.addEventListener("pointerdown", e => {
+  const asa = e.target.closest(".asa"); if (!asa || e.button || document.body.classList.contains("arrastrando")) return;
+  const li = asa.closest("li"), ol = li.parentNode, hijos = [...ol.children], alto = li.offsetHeight;
+  const de = hijos.indexOf(li), y0 = e.clientY + scrollY, num = li.querySelector(".num");
+  let y = e.clientY, a = de, vivo = true;
+  asa.setPointerCapture(e.pointerId);
+  ol.classList.add("moviendo"); li.classList.add("va"); document.body.classList.add("arrastrando");
+  navigator.vibrate?.(8);
+  const colocar = () => {
+    const d = Math.max(-de * alto, Math.min((hijos.length - 1 - de) * alto, y + scrollY - y0));
+    li.style.transform = `translateY(${d}px)`;
+    const n = de + Math.round(d / alto);
+    if (n === a) return;
+    a = n; num.textContent = a + 1;
+    hijos.forEach((h, i) => { if (h !== li) h.style.transform = i > de && i <= a ? `translateY(${-alto}px)` : i < de && i >= a ? `translateY(${alto}px)` : ""; });
+  };
+  const rodar = () => {
+    if (!vivo) return;
+    const sup = 130, inf = innerHeight - 150;
+    const dy = y - e.clientY;   // solo rueda hacia donde vas, no por agarrar una fila junto al borde
+    const v = y < sup && dy < -10 ? (y - sup) / 6 : y > inf && dy > 10 ? (y - inf) / 6 : 0;
+    if (v) { scrollBy(0, Math.max(-18, Math.min(18, v))); colocar(); }
+    requestAnimationFrame(rodar);
+  };
+  const mover = ev => { if (ev.pointerId === e.pointerId) { y = ev.clientY; colocar(); } };
+  const fin = ev => {
+    if (ev.pointerId !== e.pointerId || !vivo) return;
+    vivo = false;
+    ["pointermove", "pointerup", "pointercancel", "lostpointercapture"].forEach(t => asa.removeEventListener(t, t === "pointermove" ? mover : fin));
+    ol.classList.remove("moviendo"); li.classList.remove("va"); document.body.classList.remove("arrastrando");
+    hijos.forEach(h => h.style.transform = "");
+    if (ev.type === "pointerup") soltar(ol, li, a); else refrescarFila(ol);
+  };
+  asa.addEventListener("pointermove", mover);
+  ["pointerup", "pointercancel", "lostpointercapture"].forEach(t => asa.addEventListener(t, fin));
+  requestAnimationFrame(rodar);
+});
+vista.addEventListener("contextmenu", e => { if (e.target.closest(".asa")) e.preventDefault(); });
+vista.addEventListener("keydown", e => {
+  const asa = e.target.closest(".asa"), d = { ArrowUp: -1, ArrowDown: 1 }[e.key];
+  if (!asa || !d) return;
+  e.preventDefault();
+  const li = asa.closest("li"), ol = li.parentNode, n = [...ol.children].indexOf(li) + d;
+  if (n < 0 || n >= ol.children.length) return;
+  soltar(ol, li, n); asa.focus(); avisar(`Puesto ${n + 1}`);
+});
+
+/* ---------- Hojas (información, compartir, ajustes) ---------- */
+const cerrarBtn = `<button class="redondo" data-a="cerrar" aria-label="Cerrar">${I.cerrar}</button>`;
+function abrir(html) { cuerpo.innerHTML = html; if (!hoja.open) hoja.showModal(); hoja.scrollTop = 0; }
+hoja.addEventListener("click", e => { if (e.target === hoja) hoja.close(); });
+
+const enlace = (propio, buscador, q) => /^https:\/\//.test(propio || "") ? propio : buscador + encodeURIComponent(q);
+function info(id, k) {
+  const disco = k === "discos", c = disco ? ALBUM.get(id) : CANCION.get(id), al = disco ? c : c.album;
+  const q = `${artista} ${c.nombre.replace(/\s*\(extras Deluxe\)/, " Deluxe")}`, l = k && lista(k), p = l ? l.indexOf(id) : -1;
+  const datos = disco ? [c.anio, c.canciones.length + " canciones"] : [c.nro && "Pista " + c.nro, c.duracion, c.con && "con " + c.con];
+  abrir(`<div class="cab">${cara(al)}<div><h2>${esc(c.nombre)}</h2>
+      <small>${disco ? "" : esc(nombreAlbum(al)) + "<br>"}${esc(datos.filter(Boolean).join(" · "))}</small></div>${cerrarBtn}</div>
+    <div class="par"><a class="btn" target="_blank" rel="noopener" href="${esc(enlace(c.spotify, "https://open.spotify.com/search/", q))}">Spotify</a>
+      <a class="btn" target="_blank" rel="noopener" href="${esc(enlace(c.youtube, "https://www.youtube.com/results?search_query=", q))}">YouTube</a></div>
+    ${p < 0 ? "" : `<form class="bloque" data-id="${esc(id)}" data-k="${esc(k)}"><b>Puesto ${p + 1} de ${l.length}</b>
+      <div class="mover"><button type="button" class="btn" data-a="subir" aria-label="Subir un puesto" ${p ? "" : "disabled"}>${I.arriba}</button>
+      <button type="button" class="btn" data-a="bajar" aria-label="Bajar un puesto" ${p < l.length - 1 ? "" : "disabled"}>${I.abajo}</button>
+      <input type="number" inputmode="numeric" min="1" max="${l.length}" value="${p + 1}" aria-label="Mover al puesto"><button class="btn">Mover</button></div></form>`}`);
+}
+function moverA(id, k, n) {
+  const l = lista(k), de = l.indexOf(id); n = Math.max(0, Math.min(l.length - 1, n));
+  if (n !== de) { l.splice(n, 0, l.splice(de, 1)[0]); fijar(k, l); repintar(); }
+  return n;
+}
+// Repinta sin perder la búsqueda escrita
+function repintar() { const q = $(".buscar")?.value; pintar(); if (q) { $(".buscar").value = q; filtrar(q); } }
+cuerpo.addEventListener("submit", e => {
+  e.preventDefault();
+  const n = parseInt(e.target.querySelector("input").value, 10); if (!n) return;
+  const { id, k } = e.target.dataset, p = moverA(id, k, n - 1);
+  hoja.close(); avisar(`Ahora está en el puesto ${p + 1}`);
+  const li = vista.querySelector(`li[data-id="${CSS.escape(id)}"]`); li?.scrollIntoView({ block: "center" });
+});
+
+function ajustes() {
+  abrir(`<div class="cab"><div><h2>Respaldo y ajustes</h2></div>${cerrarBtn}</div>
+    <p class="suave">Tu ranking vive solo en este navegador. Si borras sus datos o cambias de teléfono, se pierde, así que guarda una copia.</p>
+    <div class="par"><button class="btn" data-a="exportar">Guardar copia</button><button class="btn" data-a="importar">Cargar copia</button></div>
+    <div class="bloque pila"><button class="btn ancho" data-a="borrar">Borrar todo y empezar de cero</button><a class="btn ancho" href="../">Ver mis otras aplicaciones</a></div>
+    <p class="bloque suave">Página de un fan, hecha solo por diversión. No es oficial ni tiene relación con ${esc(artista)} o su disquera. Las carátulas son dibujos propios.</p>`);
+}
+function confirmar(titulo, texto, si, accion) {
+  abrir(`<div class="cab"><div><h2>${titulo}</h2></div></div><p class="suave">${texto}</p>
+    <div class="par"><button class="btn" data-a="cerrar">Cancelar</button><button class="btn fuerte" id="si">${si}</button></div>`);
+  $("#si").onclick = () => { hoja.close(); accion(); };
+}
+function descargar(blob, nombre) {
+  const a = document.createElement("a"); a.href = URL.createObjectURL(blob); a.download = nombre;
+  document.body.append(a); a.click(); a.remove(); setTimeout(() => URL.revokeObjectURL(a.href), 9000);
+}
+$("#archivo").addEventListener("change", async e => {
+  const f = e.target.files[0]; e.target.value = ""; if (!f) return;
+  let n = null; try { n = limpiar(JSON.parse(await f.text())); } catch { }
+  if (!n) return avisar("Ese archivo no es una copia de JM Ranking.");
+  confirmar("¿Cargar esta copia?", "Reemplaza el ranking que tienes ahora en este dispositivo.", "Cargar", () => {
+    E = n; for (const k in deshacer) delete deshacer[k]; guardar(); pintar(true); avisar("Copia cargada");
+  });
+});
+
+let relojAviso;
+function avisar(t) {
+  const a = $("#aviso"); (hoja.open ? hoja : document.body).append(a); a.textContent = t; a.classList.add("ver");
+  clearTimeout(relojAviso); relojAviso = setTimeout(() => a.classList.remove("ver"), 2600);
+}
+
+/* ---------- Torneo ---------- */
+// Cuadro clásico: 1 contra el último, 2 contra el penúltimo… así las favoritas solo se cruzan al final.
+function cuadro(n) { let o = [0]; while (o.length < n) { const m = o.length * 2 - 1; o = o.flatMap(x => [x, m - x]); } return o; }
+const RONDAS = { 2: "Final", 4: "Semifinal", 8: "Cuartos de final", 16: "Octavos de final" };
+const nombreRonda = n => RONDAS[n] || `Ronda de ${n}`;
+
+// Todo el torneo se reconstruye a partir de la siembra y los votos.
+function jugar({ siembra, votos }) {
+  let vivos = cuadro(siembra.length).map(i => siembra[i]), v = 0; const hist = [];
+  while (vivos.length > 1) {
+    const sig = [];
+    for (let i = 0; i < vivos.length; i += 2) {
+      if (v >= votos.length) return { a: vivos[i], b: vivos[i + 1], ronda: vivos.length, n: i / 2 + 1, de: vivos.length / 2, hechos: v, todos: siembra.length - 1 };
+      const g = votos[v++]; hist.push({ ronda: vivos.length, gana: vivos[i + g], pierde: vivos[i + 1 - g] }); sig.push(vivos[i + g]);
+    }
+    vivos = sig;
+  }
+  return { campeona: vivos[0], hist };
+}
+function inicioTorneo() {
+  const n = base("total").length, tams = [16, 32, 64].filter(x => x <= n);
+  const ant = E.campeonas.map(id => `<li><b>${esc(CANCION.get(id).nombre)}</b><span>${esc(CANCION.get(id).album.nombre)}</span></li>`).join("");
+  return `<div class="intro"><h1>Torneo de la mejor canción</h1><p>Dos canciones, eliges una, y así hasta que quede la campeona. Puedes salir y seguir después.</p></div>
+    <form id="fTorneo"><fieldset class="opciones"><legend>¿Cuántas canciones compiten?</legend><div class="fila">
+      ${tams.map(x => `<label><input type="radio" name="n" value="${x}" ${x === tams[Math.min(1, tams.length - 1)] ? "checked" : ""}><span>${x}<small>${x - 1} duelos</small></span></label>`).join("")}</div></fieldset>
+    <fieldset class="opciones"><legend>¿Quiénes entran?</legend><div class="fila">
+      <label><input type="radio" name="q" value="top" checked><span>Mis mejores<small>según tus rankings</small></span></label>
+      <label><input type="radio" name="q" value="azar"><span>Al azar<small>entran por sorteo</small></span></label></div></fieldset>
+    <button class="btn fuerte ancho">Empezar torneo</button></form>
+    ${ant ? `<h2 class="seccion">Campeonas anteriores</h2><ul class="camino">${ant}</ul>` : ""}`;
+}
+function carta(id, v) {
+  const c = CANCION.get(id);
+  return `<div class="carta" ${tono(c.album)}>${motivo(c.album)}<button class="elegir" data-a="votar" data-v="${v}"><span class="gran">${esc(c.nombre)}</span><small>${esc(c.album.nombre)}</small></button>
+    <button class="redondo" data-a="info" data-id="${esc(id)}" aria-label="Escuchar ${esc(c.nombre)}">${I.info}</button></div>`;
+}
+const duelo = j => `<div class="ronda" style="padding-top:10px"><h1 style="font-size:32px">${nombreRonda(j.ronda)}</h1><span>${j.de > 1 ? `Duelo ${j.n} de ${j.de}` : "Último duelo"}</span></div>
+  <div class="avance" role="progressbar" aria-valuemin="0" aria-valuemax="${j.todos}" aria-valuenow="${j.hechos}" aria-label="Avance del torneo"><i style="width:${j.hechos / j.todos * 100}%"></i></div>
+  <div class="duelo">${carta(j.a, 0)}<div class="vs">contra</div>${carta(j.b, 1)}</div>
+  <div class="herramientas"><button class="chico" data-a="desvotar" ${j.hechos ? "" : "disabled"}>${I.undo}Duelo anterior</button><button class="chico" data-a="salirTorneo">${I.cerrar}Abandonar</button></div>`;
+function finTorneo({ campeona, hist }) {
+  const c = CANCION.get(campeona), suyo = hist.filter(h => h.gana === campeona).reverse();
+  return `<div class="campeona" ${tono(c.album)}>${motivo(c.album)}<p><b>Tu canción campeona</b></p><h1>${esc(c.nombre)}</h1><p>${esc(nombreAlbum(c.album))}</p></div>
+    <div class="pila"><button class="btn fuerte ancho" data-a="compartir" data-k="torneo">${I.compartir}Compartir campeona</button>
+      ${E.total && lista("total")[0] !== campeona ? '<button class="btn ancho" data-a="coronar">Ponerla n.º 1 en mi ranking total</button>' : ""}
+      <button class="btn ancho" data-a="otroTorneo">Jugar otro torneo</button></div>
+    <h2 class="seccion">Así llegó</h2><ul class="camino">${suyo.map(h => `<li><b>Venció a ${esc(CANCION.get(h.pierde).nombre)}</b><span>${nombreRonda(h.ronda)}</span></li>`).join("")}</ul>`;
+}
+vista.addEventListener("submit", e => {
+  e.preventDefault(); if (e.target.id !== "fTorneo") return;
+  const d = new FormData(e.target), n = +d.get("n"), orden = lista("total");
+  let s = orden;
+  if (d.get("q") === "azar") {
+    const m = [...orden]; for (let i = m.length - 1; i > 0; i--) { const j = Math.random() * (i + 1) | 0; [m[i], m[j]] = [m[j], m[i]]; }
+    const entra = new Set(m.slice(0, n)); s = orden.filter(id => entra.has(id));
+  }
+  E.torneo = { siembra: s.slice(0, n), votos: [] }; guardar(); pintar(true);
+});
+
+/* ---------- Imagen para compartir ---------- */
+async function imagen(k) {
+  await Promise.all(["800 80px Titulos", "600 40px Texto", "400 30px Texto"].map(f => document.fonts.load(f, "Añ1")));
+  const W = 1080, H = 1350, cv = document.createElement("canvas"); cv.width = W; cv.height = H;
+  const x = cv.getContext("2d"), torneo = k === "torneo", disco = k.startsWith("album:") && ALBUM.get(k.slice(6));
+  const camp = torneo && CANCION.get(jugar(E.torneo).campeona), al = torneo ? camp.album : disco;
+  const fondo = al ? al.color : "#121016", t = al ? tinta(al) : "#f4f1ea";
+  x.fillStyle = fondo; x.fillRect(0, 0, W, H);
+  if (al) {
+    const im = new Image();
+    im.src = "data:image/svg+xml," + encodeURIComponent(motivo(al).replace("<svg", `<svg xmlns="http://www.w3.org/2000/svg" width="900" height="900" color="${t}" fill="none" stroke="${t}" stroke-width="3" stroke-linecap="round" stroke-linejoin="round"`));
+    await im.decode(); const z = torneo ? 740 : 480; x.globalAlpha = torneo ? .32 : .22; x.drawImage(im, W - z + 90, -70, z, z); x.globalAlpha = 1;
+  } else ALBUMES.filter(a => a.tipo !== "extra").forEach((a, i, l) => { x.fillStyle = a.color; x.fillRect(i * W / l.length, 0, W / l.length + 1, 26); });
+  const txt = (s, px, py, tam, max, fuente, peso, alfa = 1) => {
+    do x.font = `${peso} ${tam}px ${fuente}`; while (x.measureText(s).width > max && (tam -= 2) > 18);
+    x.globalAlpha = alfa; x.fillStyle = t; x.fillText(s, px, py); x.globalAlpha = 1;
+  };
+  const T = '"Titulos",sans-serif', S = '"Texto",sans-serif', m = 80;
+  if (torneo) {
+    txt("Mi canción campeona", m, 800, 44, W - 2 * m, S, 600);
+    // título en hasta tres líneas
+    let tam = 150, lin; const partir = () => { x.font = `800 ${tam}px ${T}`; lin = [""]; for (const p of camp.nombre.split(" ")) { const s = (lin.at(-1) + " " + p).trim(); if (x.measureText(s).width > W - 2 * m && lin.at(-1)) lin.push(p); else lin[lin.length - 1] = s; } return lin.length > 2 || lin.some(s => x.measureText(s).width > W - 2 * m); };
+    while (partir() && tam > 60) tam -= 6;
+    lin.forEach((s, i) => txt(s, m, 830 + (i + 1) * tam * .95, tam, W - 2 * m, T, 800));
+    txt(`${artista} · ${nombreAlbum(camp.album)}`, m, 830 + lin.length * tam * .95 + 70, 38, W - 2 * m, S, 400);
+  } else {
+    const ids = lista(k).slice(0, 10), paso = 98;
+    txt(disco ? disco.nombre : k === "discos" ? "Mis discos en orden" : "Mi Top 10", m, 160, 104, W - 2 * m, T, 800);
+    txt(disco ? `Mi ranking del disco · ${artista}` : artista, m, 218, 36, W - 2 * m, S, 400);
+    ids.forEach((id, i) => {
+      const c = k === "discos" ? ALBUM.get(id) : CANCION.get(id), y = 318 + i * paso;
+      txt(String(i + 1), m, y, 66, 90, T, 800);
+      if (!disco) { const a = c.album || c; x.fillStyle = a.color; x.beginPath(); x.roundRect(m + 96, y - 50, 56, 56, 10); x.fill(); x.strokeStyle = "#ffffff33"; x.lineWidth = 2; x.stroke(); }
+      txt(c.nombre, m + (disco ? 100 : 178), y - 6, 42, W - 2 * m - (disco ? 100 : 178), S, 600);
+    });
+  }
+  txt("JM Ranking · hecho por un fan, solo por diversión", m, H - 52, 28, W - 2 * m, S, 400);
+  return new Promise(ok => cv.toBlob(ok, "image/png"));
+}
+let urlPrevia;
+async function compartir(k) {
+  abrir(`<div class="cab"><div><h2>Compartir</h2></div>${cerrarBtn}</div><p class="cargando">Creando imagen…</p>`);
+  let blob; try { blob = await imagen(k); } catch { return abrir(`<div class="cab"><div><h2>No se pudo crear la imagen</h2></div>${cerrarBtn}</div><p>Cierra y vuelve a intentarlo.</p>`); }
+  if (!hoja.open) return;
+  const f = new File([blob], "mi-jm-ranking.png", { type: "image/png" }), puede = navigator.canShare?.({ files: [f] });
+  URL.revokeObjectURL(urlPrevia); urlPrevia = URL.createObjectURL(blob);
+  abrir(`<div class="cab"><div><h2>Compartir</h2></div>${cerrarBtn}</div><img class="previa" src="${urlPrevia}" alt="Imagen con tu ranking">
+    <div class="${puede ? "par" : "bloque"}"><button class="btn ${puede ? "" : "fuerte ancho"}" id="bajarImg">Descargar</button>${puede ? '<button class="btn fuerte" id="enviarImg">Compartir</button>' : ""}</div>`);
+  $("#bajarImg").onclick = () => descargar(blob, f.name);
+  if (puede) $("#enviarImg").onclick = () => navigator.share({ files: [f] }).catch(e => { if (e.name !== "AbortError") avisar("No se pudo compartir. Prueba con Descargar."); });
+}
+
+/* ---------- Acciones ---------- */
+let votando = false;
+const ACCIONES = {
+  ajustes, cerrar: () => hoja.close(),
+  info: b => info(b.dataset.id || b.closest("li").dataset.id, b.dataset.k),
+  subir: b => mueve(b, -1), bajar: b => mueve(b, 1),
+  compartir: b => compartir(b.dataset.k),
+  deshacer(b) { const k = b.dataset.k; if (!deshacer[k]?.length) return; poner(k, deshacer[k].pop()); guardar(); repintar(); },
+  restablecer(b) { const k = b.dataset.k; (deshacer[k] ||= []).push(guardado(k)); poner(k, null); guardar(); repintar(); avisar("Volvió al orden original"); },
+  armar() {
+    const antes = E.total, nuevo = ordenInicial();
+    if (antes) (deshacer.total ||= []).push(antes);
+    E.total = nuevo; guardar(); pintar(true); avisar(antes ? "Listo. Puedes deshacerlo si no te gusta" : "Listo. Ahora ajústalo a tu gusto");
+  },
+  extra(b) {
+    const id = b.dataset.id, si = !E.extras.includes(id);
+    E.extras = si ? [...E.extras, id] : E.extras.filter(x => x !== id); guardar(); b.setAttribute("aria-checked", si);
+  },
+  votar(b) {
+    if (votando) return; votando = true;
+    b.closest(".carta").classList.add("gana");
+    document.querySelectorAll(".carta").forEach(c => c.classList.contains("gana") || c.classList.add("pierde"));
+    E.torneo.votos.push(+b.dataset.v); const j = jugar(E.torneo);
+    if (j.campeona) E.campeonas = [j.campeona, ...E.campeonas].slice(0, 5);
+    guardar();
+    setTimeout(() => { votando = false; if (ruta[0] === "torneo") pintar(j.campeona); }, 380);
+  },
+  desvotar() { if (!votando) { E.torneo.votos.pop(); guardar(); pintar(); } },
+  salirTorneo: () => confirmar("¿Abandonar el torneo?", "Se pierden los duelos que ya jugaste.", "Abandonar", () => { E.torneo = null; guardar(); pintar(true); }),
+  otroTorneo() { E.torneo = null; guardar(); pintar(true); },
+  coronar() { const id = jugar(E.torneo).campeona; if (lista("total").includes(id)) moverA(id, "total", 0); pintar(); avisar("Ya es tu n.º 1"); },
+  exportar: () => descargar(new Blob([JSON.stringify(E)], { type: "application/json" }), "jm-ranking-copia.json"),
+  importar: () => $("#archivo").click(),
+  borrar: () => confirmar("¿Borrar todo?", "Se eliminan tus rankings y tu torneo de este dispositivo. No se puede deshacer.", "Borrar todo", () => { E = vacio(); for (const k in deshacer) delete deshacer[k]; guardar(); pintar(true); avisar("Empezaste de cero"); }),
+};
+function mueve(b, d) {
+  const { id, k } = b.closest("form").dataset;
+  moverA(id, k, lista(k).indexOf(id) + d); info(id, k);
+  const mismo = cuerpo.querySelector(`[data-a="${d < 0 ? "subir" : "bajar"}"]`); if (!mismo.disabled) mismo.focus();
+}
+document.addEventListener("click", e => { const b = e.target.closest("[data-a]"); if (b && !b.disabled) ACCIONES[b.dataset.a](b); });
+
+const plano = s => s.normalize("NFD").replace(/[\u0300-\u036f]/g, "").toLowerCase();
+function filtrar(q) {
+  q = plano(q.trim()); const l = lista("total"), r = q ? l.filter(id => { const c = CANCION.get(id); return plano(c.nombre + " " + c.album.nombre).includes(q); }) : l;
+  $(".lista").innerHTML = filas("total", r, !!q) || '<p class="cargando">Ninguna canción coincide.</p>';
+}
+vista.addEventListener("input", e => { if (e.target.matches(".buscar")) filtrar(e.target.value); });
+
+/* ---------- Arranque ---------- */
+async function iniciar() {
+  try {
+    const r = await fetch("canciones.json"); if (!r.ok) throw new Error(r.status);
+    const d = await r.json(); artista = d.artista; ALBUMES = d.albumes;
+    for (const a of ALBUMES) { if (!/^#[0-9a-f]{6}$/i.test(a.color)) a.color = "#555555"; ALBUM.set(a.id, a); for (const c of a.canciones) { c.album = a; CANCION.set(c.id, c); } }
+  } catch (err) {
+    console.error(err);
+    vista.innerHTML = '<div class="intro"><h1>No se pudieron cargar las canciones</h1><p>Revisa tu conexión y vuelve a intentarlo.</p></div><button class="btn fuerte ancho" onclick="location.reload()">Reintentar</button>';
+    return;
+  }
+  E = leer(); pintar();
+  addEventListener("hashchange", () => { if (hoja.open) hoja.close(); pintar(true); });
+  // Si está abierta en otra pestaña, se mantienen iguales.
+  addEventListener("storage", e => { if (e.key === CLAVE) { E = leer(); pintar(); } });
+}
+iniciar();
+if ("serviceWorker" in navigator) navigator.serviceWorker.register("sw.js").catch(() => { });
