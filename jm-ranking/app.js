@@ -1,7 +1,7 @@
 "use strict";
 /* JM Ranking. Las canciones viven en canciones.json; aquí solo se guarda el orden de cada persona (localStorage). */
 
-const VERSION = "1228.03";    // al publicar, cambiarla también en index.html y sw.js (?v=)
+const VERSION = "1228.04";    // al publicar, cambiarla también en index.html y sw.js (?v=)
 const CLAVE = "jmranking:v1";
 const $ = s => document.querySelector(s);
 const vista = $("#vista"), hoja = $("#hoja"), cuerpo = $("#hojaCuerpo");
@@ -53,8 +53,10 @@ const https = u => /^https:\/\//.test(u || "") ? u : "";
 // Portada oficial servida por Spotify; si no carga (sin internet o enlace caído) queda el dibujo propio.
 const foto = al => https(al.portada) ? `<img src="${esc(al.portada)}" alt="" loading="lazy" decoding="async" onerror="this.remove()">` : "";
 const cara = al => `<span class="cara" ${tono(al)}>${motivo(al)}${foto(al)}</span>`;
-const botonOir = c => idSpotify(c) ? `<button class="oir" ${tono(c.album)} data-a="oir" data-id="${esc(c.id)}" ${rotulo(c.id)}>${icoOir(c.id)}</button>` : "";
-const icoOir = id => cargando === id ? '<i class="giro"></i>' : sonando === id ? I.pausa : I.play;
+// largo: botón con texto, el de los duelos del torneo
+const botonOir = (c, largo) => idSpotify(c) ? `<button class="oir${largo ? " largo" : ""}" ${tono(c.album)} data-a="oir" data-id="${esc(c.id)}" ${rotulo(c.id)}>${icoOir(c.id, largo)}</button>` : "";
+const ONDITA = '<span class="ondita"><i></i><i></i><i></i><i></i></span>';
+const icoOir = (id, largo) => largo ? (cargando === id ? '<i class="giro"></i>Abriendo' : sonando === id ? ONDITA + "Sonando" : I.play + "Escuchar") : cargando === id ? '<i class="giro"></i>' : sonando === id ? I.pausa : I.play;
 const rotulo = id => `aria-label="${sonando === id ? "Pausar" : "Escuchar un fragmento de"} ${esc(CANCION.get(id).nombre)}"`;
 const idSpotify = c => (/\/track\/([0-9A-Za-z]{22})/.exec(c.spotify || "") || [])[1];
 
@@ -205,6 +207,7 @@ let ruta = [];
 function pintar(arriba) {
   ruta = location.hash.replace(/^#\/?/, "").split("/");
   let nombre = Object.hasOwn(VISTAS, ruta[0]) ? ruta[0] : "albumes";
+  document.body.dataset.vista = nombre;
   vista.innerHTML = VISTAS[nombre](ruta[1]);
   document.querySelectorAll(".pestanas a").forEach(a => {
     const es = a.hash === "#/" + (nombre === "album" ? "albumes" : nombre);
@@ -409,7 +412,7 @@ const cargarSpotify = () => apiSpotify ||= new Promise((ok, mal) => {
 
 function pintarOir() {
   document.querySelectorAll('[data-a="oir"]').forEach(b => {
-    b.innerHTML = icoOir(b.dataset.id);
+    b.innerHTML = icoOir(b.dataset.id, b.classList.contains("largo"));
     b.setAttribute("aria-label", `${sonando === b.dataset.id ? "Pausar" : "Escuchar un fragmento de"} ${CANCION.get(b.dataset.id).nombre}`);
   });
 }
@@ -523,11 +526,11 @@ function inicioTorneo() {
 }
 function carta(id, v) {
   const c = CANCION.get(id);
-  return `<div class="carta" ${tono(c.album)}><button class="elegir" data-a="votar" data-v="${v}">${cara(c.album)}<span class="texto"><span class="gran">${esc(c.nombre)}</span><small>${esc(c.album.nombre)}</small></span></button>${botonOir(c)}</div>`;
+  return `<div class="carta" ${tono(c.album)}><button class="elegir" data-a="votar" data-v="${v}">${cara(c.album)}<span class="texto"><span class="gran">${esc(c.nombre)}</span><small>${esc(c.album.nombre)}</small></span></button>${botonOir(c, true)}</div>`;
 }
 const duelo = j => `<div class="ronda" style="padding-top:10px"><h1 style="font-size:32px">${nombreRonda(j.ronda)}</h1><span>${j.de > 1 ? `Duelo ${j.n} de ${j.de}` : j.ronda === 3 ? "Falta la final" : "Último duelo"}</span></div>
   <div class="avance" role="progressbar" aria-valuemin="0" aria-valuemax="${j.todos}" aria-valuenow="${j.hechos}" aria-label="Avance del torneo"><i style="width:${j.hechos / j.todos * 100}%"></i></div>
-  <div class="duelo">${carta(j.a, 0)}<div class="vs">contra</div>${carta(j.b, 1)}</div>
+  <div class="duelo">${carta(j.a, 0)}<div class="vs">VS</div>${carta(j.b, 1)}</div><p class="suave nota">Toca la que prefieras</p>
   <div class="herramientas"><button class="chico" data-a="desvotar" ${j.hechos ? "" : "disabled"}>${I.undo}Duelo anterior</button><button class="chico" data-a="salirTorneo">${I.cerrar}Abandonar</button></div>`;
 const mini = (id, texto, dato) => `<li>${cara(CANCION.get(id).album)}<b>${esc(texto)}</b><span>${esc(dato)}</span></li>`;
 function finTorneo(j, i) {
