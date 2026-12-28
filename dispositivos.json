@@ -1,10 +1,9 @@
 {
   "v": 1,
   "admin": {"sal":"mBla3Hxz0boE54RFHOALBA","vueltas":600000,"clave":{"iv":"wshMb_YpoO9jzj5d","d":"a5x0u6xvWCp7JP3lkhRuuT-Sb1sn7dneSHvN5nsplaEIsH07Ddn2tT-sfD4Bi-tX"}},
-  "menu": {"iv":"cqQnlSlGO3GVIkQ2","d":"WjmiykkimAoaM3Ddc3V4Gh6AWZ-6XAEKU7hRv9vcYOy9vcxKuOP7O847VZGo9zB9wp0KKuu9OajmO1_Sgzm-rrMkVS9-UISGPvnxLqKr8jygmkpB0qeHGMZTZG5gvxHDbjQc2m2eHS8dN9r6yWKMDl7UbqF9YisEH77QgIIfiLZ0Awfi4-muxj-yRj7x4zTOluGYC0_KotXi3wf5KVK6jF5AaC68xnI5s9D3w1V_KVcSxyhtegj39W6CGS41iStYOx4xPCPxAKnYjWZwPPCl"},
+  "menu": {"iv":"lTW9Z90JmudbMboR","d":"WQEPlue2-uvR-zQGE2FhaPm5bKfoJuvWSLy66-Fl0cNyrtsaoFDqkz3CE8y08JkDLpl1ejRA6LYy-MZnHeSTCpFVzMUpbOvqjNPslejJeLS91XCxdetu_T4l6Os_ov3c9NozfqcYHjwFqu33vpaa5h0SumYr8dXVthMoqId8crk_NA-Djoe8qW6I3QUdqlfvg7bRSjERnfxo3BCH879y7ByWFCcLSTgcUAKlqoVD4YXsxNd1aM7kR3FUqV6z7Ak2ADTLMNeXP93PfapiBmtPwoeOBL3fp5c_cw4N0TXYO_7Y5BxejYeI8xCxAcYz_wXd42sVhAYHXgVaXGUPd1NDXc7iInlsVMGkewj77rWY2bd7rrGrV69s-rVJC7A-ALSIVwp0gxg9ODELwBccLF2aVzt0EcQwWv-Ow2Sanck"},
   "dispositivos": [
     {"id":"2768-6C60","codigo":"JNV1.D8Oeh2CCNnBn9GdnUXtk_J6gyhtaTPniRVNq1aUweD1tZ0IV5AvqlCZLXbWUZkhmMUET71jPAbmnigrUAWv6fg","epk":"BJ6wnCPyxUCW2xIwsTBAovcbFXLOH354VkswDn-JZqrifebjdeHykaaWMK1_jfesK1-TV4sa8FOEjkvJxXlDgt8","clave":{"iv":"lLwia8x-7Pe9EU1z","d":"TAmEmIgF1eaGQ13BGsmq86P5S3Q3reUWSzySvrASJm3zl4NC8lCHX7NkI8WvsxFX"},"nombre":{"iv":"UfLu3ZxAIR7nfk1Q","d":"pVyE4jpGCJFaghyq2QK_Eirb1cFkHJOo9Ow"},"fecha":"2026-12-28"},
     {"id":"FA4E-B878","codigo":"JNV1.F4UOsFxJWIzA62npDbdpyg1a84iOJgf1BIa3W-vJqKX218VG9nkMuChONHmonUe_868Mc4eCzOTn16-3APEX0A","epk":"BETs6IeyBdJ00SY2L_GN35vaA9F2OmJCgvZPhjzsqMy9pElpkf681Rt2XtCgXe99PZA_aVx7EGZ1NoC1MBwYRrQ","clave":{"iv":"4j3uIE4jjtVt6jAI","d":"bdC6imxYtNyZqzkhI29cUnHn9SpyUTpl-RjCPwiGq9n5GOTpLOpxr_cvONwzf90h"},"nombre":{"iv":"DKd-P7mzSXtwJ-rb","d":"YZJwVpf41BEg6XimPDLlqvktLZ8t"},"fecha":"2026-12-28"}
   ]
 }
-

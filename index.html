@@ -4,7 +4,7 @@
   <meta charset="UTF-8">
   <title>JNV</title>
   <meta name="robots" content="noindex, nofollow">
-  <meta http-equiv="Content-Security-Policy" content="default-src 'self'; script-src 'self' 'unsafe-inline'; style-src 'self' 'unsafe-inline'; img-src 'self' data:; connect-src 'self' https://api.github.com; object-src 'none'; base-uri 'none'">
+  <meta http-equiv="Content-Security-Policy" content="default-src 'self'; script-src 'self' 'unsafe-inline'; style-src 'self' 'unsafe-inline'; img-src 'self' data: https:; connect-src 'self' https://api.github.com; object-src 'none'; base-uri 'none'">
   <meta name="viewport" content="width=device-width, initial-scale=1.0, viewport-fit=cover">
   <meta http-equiv="Cache-Control" content="no-cache, no-store, must-revalidate">
 <meta http-equiv="Pragma" content="no-cache">
@@ -189,7 +189,8 @@
 
     const container = document.getElementById("appContainer");
 
-    // "contenido" sale del menú cifrado: título, de dónde leer las carpetas y una lista de reserva
+    // "contenido" sale del menú cifrado: título, de dónde leer las carpetas, una lista de reserva
+    // y "enlaces": accesos directos a sistemas desplegados en otra parte ({ nombre, url, icono })
     async function loadApps(contenido) {
       let folders;
       try {
@@ -199,12 +200,14 @@
       } catch {
         folders = contenido.apps.map(name => ({ name }));
       }
+      const externos = (contenido.enlaces || []).filter(e => /^https:\/\//.test(e.url));
+      folders = [...externos, ...folders.map(f => ({ nombre: f.name.replaceAll("-", " "), url: `./${f.name}/`, icono: `./${f.name}/icon.png` }))];
       container.replaceChildren();
 
       folders.forEach((folder, i) => {
 
         const card = document.createElement("a");
-        card.href = `./${folder.name}/`;
+        card.href = folder.url;
         card.target = "_blank"; // cada app abre en otra pestaña
         card.rel = "noopener noreferrer";
 
@@ -221,14 +224,14 @@
         card.style.animationDelay = `${i * 0.05}s`;
 
         card.innerHTML = `
-          <img src="./${folder.name}/icon.png"
-               onerror="this.replaceWith(createFallbackIcon())"
-               class="w-10 h-10 mb-2 rounded-lg opacity-80"/>
+          <img alt="" class="w-10 h-10 mb-2 rounded-lg opacity-80"/>
 
-          <span class="text-sm font-medium text-center capitalize text-white/80">
-            ${folder.name.replace("-", " ")}
-          </span>
+          <span class="text-sm font-medium text-center capitalize text-white/80"></span>
         `;
+        const icono = card.querySelector("img");
+        icono.onerror = () => icono.replaceWith(createFallbackIcon());
+        if (folder.icono) icono.src = folder.icono; else icono.replaceWith(createFallbackIcon());
+        card.querySelector("span").textContent = folder.nombre;
 
         // 💡 reflejo dinámico
         card.addEventListener("mousemove", e => {
@@ -243,7 +246,6 @@
       });
     }
 
-    window.createFallbackIcon = createFallbackIcon; // lo usa el onerror de los iconos
     function createFallbackIcon() {
       const div = document.createElement("div");
       div.innerHTML = icons.default;
