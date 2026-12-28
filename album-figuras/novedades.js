@@ -1,5 +1,7 @@
-const VERSION = "1227.21";
+const VERSION = "1227.22";
 const NOVEDADES = [
+  { v: "1227.22", cambios: [
+    "Botón Compartir app en Inicio y en Perfil, con WhatsApp, enlace y código QR." ] },
   { v: "1227.21", cambios: [
     "Una figura ya cambiada con otra persona sale en gris en los dos teléfonos.",
     "Al cerrar un cambio, la app te propone avisar a quienes esperaban esas figuras.",

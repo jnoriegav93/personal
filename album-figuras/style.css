@@ -334,3 +334,5 @@ dialog>h2{min-height:34px}dialog>h2~*,dialog .duo,dialog #k-leer video,dialog fo
 .insignia.ida{background:#cbd5e1}
 .avisa{border-color:var(--falta);white-space:normal}
 .avisos{list-style:none;margin:10px 0;padding:0}.avisos li{display:flex;align-items:center;gap:12px;padding:10px 0;border-top:1px solid var(--borde)}.avisos li>span{flex:1;min-width:0}.avisos strong,.avisos small{display:block}.avisos small{color:var(--suave)}
+
+.compartirApp{margin:12px 0}#qrApp{display:block;width:min(64%,220px);height:auto;margin:8px auto 14px;border-radius:12px;image-rendering:pixelated}.centrado .nota{margin:10px 0 0}

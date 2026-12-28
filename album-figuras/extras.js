@@ -81,6 +81,22 @@ $("cOtras").onclick = () => navigator.share({ text: $("cTexto").value }).catch((
 $("cCopiar").onclick = async () => { try { await navigator.clipboard.writeText($("cTexto").value); avisar("Lista copiada", "ok"); } catch { avisar("No se pudo copiar. Selecciona el texto y cópialo a mano"); } };
 $("cCerrar").onclick = () => $("dCompartir").close();
 
+/* ---------- Compartir la app ---------- */
+const enlaceApp = () => new URL("app.html", base()).href; // página con su propia tarjeta para WhatsApp
+const textoApp = () => `Uso esta app para llevar mis álbumes de figuras: escanea, cuenta las que faltan y ayuda a cambiar repetidas. Es gratis:\n${enlaceApp()}`;
+document.querySelectorAll("[data-compartir]").forEach(b => b.onclick = async () => {
+  $("apOtras").hidden = !navigator.share; $("dApp").showModal();
+  try {
+    await script("lib/qrcode.js"); const q = qrcode(0, "M"); q.addData(enlaceApp()); q.make();
+    const n = q.getModuleCount(), e = Math.ceil(600 / (n + 8)), c = $("qrApp"), x = c.getContext("2d");
+    c.width = c.height = (n + 8) * e; x.fillStyle = "#fff"; x.fillRect(0, 0, c.width, c.height); x.fillStyle = "#000";
+    for (let i = 0; i < n; i++) for (let j = 0; j < n; j++) if (q.isDark(i, j)) x.fillRect((j + 4) * e, (i + 4) * e, e, e);
+  } catch (err) { console.error(err); $("qrApp").hidden = true; }
+});
+$("apWhats").onclick = () => whatsapp(textoApp());
+$("apOtras").onclick = () => navigator.share({ title: "Álbum de figuras", text: textoApp() }).catch(() => {});
+$("apCopiar").onclick = async () => { try { await navigator.clipboard.writeText(enlaceApp()); avisar("Enlace copiado", "ok"); } catch { avisar("No se pudo copiar. Usa WhatsApp u otra app"); } };
+
 /* ---------- Estadísticas ---------- */
 $("btnStats").onclick = () => {
   const a = album(); if (!a) return editarAlbum(null);
