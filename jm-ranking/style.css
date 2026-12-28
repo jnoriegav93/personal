@@ -108,14 +108,20 @@ body.arrastrando { -webkit-user-select: none; user-select: none; }
 .portada h1 { padding-right: 132px; overflow-wrap: anywhere; }
 .oir { width: 44px; height: 44px; flex: none; display: grid; place-items: center; border-radius: 50%; background: var(--c); color: var(--t); box-shadow: inset 0 0 0 1px #ffffff2e; margin-right: 11px; }
 .oir:active { transform: scale(.93); }
-.oir.largo { --alto: 144px; position: absolute; left: calc(var(--alto) + 12px); bottom: 10px; margin: 0; width: auto; min-width: 112px; height: 36px; padding: 0 14px 0 10px; display: inline-flex; align-items: center; justify-content: center; gap: 6px; border-radius: 18px; background: var(--t); color: var(--c); font-weight: 600; font-size: 14px; }
-.oir.largo::after { content: ""; position: absolute; inset: -4px -6px -8px; }
+.acciones { position: absolute; left: calc(var(--tapa) + 12px); bottom: 10px; display: flex; gap: 8px; }
+.oir.largo { position: relative; margin: 0; width: auto; min-width: 104px; height: 38px; padding: 0 12px 0 8px; display: inline-flex; align-items: center; justify-content: center; gap: 5px; border-radius: 19px; background: var(--t); color: var(--c); font-weight: 600; font-size: 14px; }
+.con { position: relative; width: 38px; height: 38px; border-radius: 50%; display: grid; place-items: center; background: color-mix(in srgb, var(--t) 18%, transparent); color: var(--t); }
+.con svg { width: 19px; height: 19px; }
+.con::after { content: ""; position: absolute; inset: -4px -6px -8px -3px; }
+.con:active { transform: scale(.93); }
+.oir.largo::after { content: ""; position: absolute; inset: -4px -4px -8px -6px; }
 .oir.largo svg { width: 20px; height: 20px; }
 .oir.largo .giro { width: 15px; height: 15px; }
 .ondita { display: inline-flex; align-items: center; gap: 2.5px; height: 18px; width: 20px; }
 .ondita i { width: 3px; height: 100%; border-radius: 2px; background: currentColor; animation: salta .55s ease-in-out infinite alternate; }
 .ondita i:nth-child(2) { animation-delay: -.35s; height: 80%; } .ondita i:nth-child(3) { animation-delay: -.15s; } .ondita i:nth-child(4) { animation-delay: -.5s; height: 65%; }
 [data-vista=torneo] #sonido { padding-right: 10px; }
+#sonido.oculta { transform: translate(-50%, 110%); visibility: hidden; transition: transform .22s ease, visibility .22s; }
 [data-vista=torneo] #sonido .redondo { display: none; }
 #sonido { position: fixed; z-index: 5; left: 50%; bottom: var(--nav); transform: translateX(-50%); transition: transform .22s ease; width: 100%; max-width: 600px; padding: 8px 4px 8px 10px; display: flex; align-items: center; background: var(--panel); border-top: 1px solid var(--linea); }
 #sonido[hidden] { display: none; }
@@ -152,12 +158,21 @@ body.con-sonido { padding-bottom: calc(var(--nav) + 110px); }
 .ronda { display: flex; justify-content: space-between; align-items: baseline; gap: 12px; }
 .ronda span { color: var(--suave); font-size: 14px; white-space: nowrap; }
 .duelo { display: grid; gap: 8px; position: relative; }
+/* El duelo llena la pantalla y deja libre abajo un 12% (o lo que mide el reproductor, para que asome ahí sin tapar nada) */
+body:has(.duelo) { padding-bottom: calc(var(--nav) + max(104px, 12dvh)) !important; }
+body:has(.duelo) .pie { display: none; }
+body:has(.duelo) main { display: flex; flex-direction: column; padding-bottom: 0; }
+body:has(.duelo) .nota { margin-top: 8px; }
+body:has(.duelo) .herramientas { margin: 10px 0 0; }
+.duelo { flex: 1 1 0; min-height: 322px; max-height: 580px; grid-template-rows: minmax(144px, 1fr) auto minmax(144px, 1fr); }
+.puesto { container-type: size; display: grid; }
+.carta { --tapa: min(100cqh, 47cqw, 100cqw - 172px); }
 .carta { position: relative; background: var(--c); color: var(--t); border-radius: 18px; overflow: hidden; box-shadow: inset 0 0 0 1px #ffffff1c; transition: transform .28s, opacity .28s; }
-.elegir { display: flex; width: 100%; height: 144px; text-align: left; }
-.elegir .cara { width: 144px; border-radius: 0; box-shadow: none; }
-.elegir .texto { flex: 1; min-width: 0; padding: 10px 12px 50px; }
+.elegir { display: flex; align-items: center; width: 100%; height: 100%; text-align: left; }
+.elegir .cara { width: var(--tapa); border-radius: 0; box-shadow: none; }
+.elegir .texto { flex: 1; min-width: 0; align-self: stretch; padding: 12px 12px 54px; }
 .elegir:focus-visible { outline-offset: -5px; outline-color: currentColor; }
-.elegir .gran { display: block; font-size: clamp(19px, 5.8vw, 24px); overflow-wrap: anywhere; }
+.elegir .gran { display: block; font-size: clamp(19px, min(5.8vw, 2.9dvh), 30px); overflow-wrap: anywhere; }
 .elegir small { display: block; margin-top: 3px; font-size: 13px; line-height: 1.2; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
 .carta .redondo { position: absolute; right: 10px; bottom: 10px; color: inherit; }
 .duelo .gana { transform: scale(1.025); z-index: 1; }
@@ -268,3 +283,14 @@ dialog .par, dialog .bloque { margin-top: 18px; }
 #aviso { position: fixed; z-index: 9; left: 50%; bottom: calc(var(--nav) + 14px); transform: translate(-50%, 20px); max-width: min(90vw, 480px); width: max-content; padding: 12px 18px; border-radius: 12px; background: var(--tinta); color: var(--fondo); font-weight: 600; font-size: 14.5px; opacity: 0; pointer-events: none; transition: .2s; }
 #aviso.ver { opacity: 1; transform: translate(-50%, 0); }
 @media (prefers-reduced-motion: reduce) { *, ::before, ::after { transition: none !important; animation: none !important; } }
+
+/* Tarjeta más alta que la portada: la portada va enmarcada, con margen, en vez de pegada al borde */
+@container (aspect-ratio < 2.1) {
+  .elegir .cara { width: calc(var(--tapa) - 10px); margin-left: 10px; border-radius: 10px; }
+}
+/* Abrir con */
+.apps { list-style: none; padding: 0; }
+.apps a { display: flex; align-items: center; gap: 14px; min-height: 56px; text-decoration: none; border-bottom: 1px solid var(--linea); }
+.apps svg { width: 26px; height: 26px; fill: currentColor; stroke: none; }
+.apps b { font-weight: 600; }
+.apps small { margin-left: auto; color: var(--suave); font-size: 14px; }
