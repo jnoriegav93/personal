@@ -1,7 +1,7 @@
 "use strict";
 /* JM Ranking. Las canciones viven en canciones.json; aquí solo se guarda el orden de cada persona (localStorage). */
 
-const VERSION = "1227.21";    // al publicar, cambiarla también en index.html y sw.js (?v=)
+const VERSION = "1227.22";    // al publicar, cambiarla también en index.html y sw.js (?v=)
 const CLAVE = "jmranking:v1";
 const $ = s => document.querySelector(s);
 const vista = $("#vista"), hoja = $("#hoja"), cuerpo = $("#hojaCuerpo");
@@ -652,7 +652,12 @@ const ACCIONES = {
   compartir: b => compartir(b.dataset.k),
   diseno: b => { disenoElegido = b.dataset.id; compartir("torneo"); },
   deshacer(b) { const k = b.dataset.k; if (!deshacer[k]?.length) return; poner(k, deshacer[k].pop()); guardar(); repintar(); },
-  restablecer(b) { const k = b.dataset.k; (deshacer[k] ||= []).push(guardado(k)); poner(k, null); guardar(); repintar(); avisar("Volvió al orden original"); },
+  restablecer(b) {
+    const k = b.dataset.k, que = k === "discos" ? "de tus discos" : `de "${esc(ALBUM.get(k.slice(6)).nombre)}"`;
+    confirmar("¿Volver al orden original?", `Se borra el orden ${que} que hiciste. Solo podrás recuperarlo con Deshacer mientras no cierres la app.`, "Volver al original", () => {
+      (deshacer[k] ||= []).push(guardado(k)); poner(k, null); guardar(); repintar(); avisar("Volvió al orden original");
+    });
+  },
   armar() {
     const antes = E.total, nuevo = ordenInicial();
     if (antes) (deshacer.total ||= []).push(antes);
