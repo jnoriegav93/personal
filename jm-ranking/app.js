@@ -1,7 +1,7 @@
 "use strict";
 /* JM Ranking. Las canciones viven en canciones.json; aquí solo se guarda el orden de cada persona (localStorage). */
 
-const VERSION = "1228.01";    // al publicar, cambiarla también en index.html y sw.js (?v=)
+const VERSION = "1228.02";    // al publicar, cambiarla también en index.html y sw.js (?v=)
 const CLAVE = "jmranking:v1";
 const $ = s => document.querySelector(s);
 const vista = $("#vista"), hoja = $("#hoja"), cuerpo = $("#hojaCuerpo");
@@ -514,7 +514,7 @@ function inicioTorneo() {
   const n = base("total").length, tams = [16, 32, 64].filter(x => x <= n);
   return `<div class="intro"><h1>Torneo de la mejor canción</h1><p>Dos canciones, eliges una, y así hasta que quede la campeona. Puedes salir y seguir después.</p></div>
     <form id="fTorneo"><fieldset class="opciones"><legend>¿Cuántas canciones compiten?</legend><div class="fila">
-      ${tams.map(x => `<label><input type="radio" name="n" value="${x}" ${x === tams[Math.min(1, tams.length - 1)] ? "checked" : ""}><span>${x}<small>${x - 1} duelos</small></span></label>`).join("")}</div></fieldset>
+      ${tams.map(x => `<label><input type="radio" name="n" value="${x}" ${x === tams[Math.min(1, tams.length - 1)] ? "checked" : ""}><span>${x}<small>${x} duelos</small></span></label>`).join("")}</div></fieldset>
     <fieldset class="opciones"><legend>¿Quiénes entran?</legend><div class="fila">
       <label><input type="radio" name="q" value="top" checked><span>Mis mejores<small>según tus rankings</small></span></label>
       <label><input type="radio" name="q" value="azar"><span>Al azar<small>entran por sorteo</small></span></label></div></fieldset>
