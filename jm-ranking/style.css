@@ -232,7 +232,8 @@ dialog .par, dialog .bloque { margin-top: 18px; }
 .disenos .chico { flex: 1 0 auto; justify-content: center; background: var(--panel2); }
 .disenos .chico[aria-pressed=true] { background: var(--acento); color: var(--sobre-acento); font-weight: 600; }
 .textoCompartir { white-space: pre-line; overflow-wrap: anywhere; font-size: 14.5px; margin: 8px 0 12px; padding: 12px 14px; border-radius: 12px; background: var(--fondo); }
-.qr { display: block; width: 220px; height: 220px; margin: 14px auto 0; border-radius: 12px; image-rendering: pixelated; }
+.montos { display: grid; grid-template-columns: repeat(3, 1fr); gap: 10px; }
+.montos .btn { font: 800 28px/1 "Titulos", sans-serif; min-height: 60px; }
 .nota { text-align: center; font-size: 14px; margin-top: 10px; }
 
 /* Tutorial: cada escena es un bucle de 5 s; sin animaciones queda una imagen fija que se entiende igual */

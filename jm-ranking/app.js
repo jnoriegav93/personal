@@ -1,7 +1,7 @@
 "use strict";
 /* JM Ranking. Las canciones viven en canciones.json; aquí solo se guarda el orden de cada persona (localStorage). */
 
-const VERSION = "1228.06";    // al publicar, cambiarla también en index.html y sw.js (?v=)
+const VERSION = "1228.013";    // al publicar, cambiarla también en index.html y sw.js (?v=)
 const CLAVE = "jmranking:v1";
 const $ = s => document.querySelector(s);
 const vista = $("#vista"), hoja = $("#hoja"), cuerpo = $("#hojaCuerpo");
@@ -352,13 +352,10 @@ function apoyar() {
   abrir(`<div class="cab"><div><h2>Apoya la página</h2></div>${cerrarBtn}</div>
     <p>JM Ranking es gratis y la hace un fan para la comunidad. Tu aporte ayuda a mantenerla y mejorarla. Es voluntario: sin aportar tienes exactamente lo mismo.</p>
     <p class="suave" style="margin-top:8px">El dinero es para el creador de esta página, no para José Madero ni su equipo.</p>
-    <div class="bloque"><b>Desde Perú</b><p class="suave" style="margin-top:4px">Con Lemon, Yape o Plin. El monto lo eliges tú; S/ 2, 3 o 5 ya ayudan.</p>
-      <img class="qr" src="qr-lemon.png" width="220" height="220" alt="Código QR para aportar. El destino es Lemon Cash.">
-      <p class="suave nota">Al pagar puede salir "Lemon Cash" como destino. Si estás en este mismo celular, guarda el QR y súbelo desde tu galería en la app con la que pagas.</p>
-      <div class="par"><a class="btn" href="qr-lemon.png" download="apoyo-jm-ranking.png">Guardar QR</a><button class="btn" id="copiarLemon">Copiar ${APOYO.lemon}</button></div>
-      <p class="suave nota">${APOYO.lemon} es el usuario para enviar de Lemon a Lemon.</p></div>
-    <div class="bloque"><b>Desde otros países</b><p class="suave" style="margin:4px 0 12px">Con PayPal, a través de Ko-fi.</p>
-      <a class="btn fuerte ancho" href="${APOYO.kofi}" target="_blank" rel="noopener noreferrer">Apoyar en Ko-fi</a></div>`);
+    <div class="bloque"><b>Elige un monto</b><p class="suave" style="margin:4px 0 12px">Se abre Ko-fi con el monto ya puesto. Ahí puedes cambiarlo antes de pagar.</p>
+      <div class="montos">${[2, 3, 5].map(n => `<a class="btn fuerte" href="${APOYO.kofi}/${n}" target="_blank" rel="noopener noreferrer" aria-label="Apoyar con ${n} dólares en Ko-fi">$${n}</a>`).join("")}</div></div>
+    <div class="bloque"><b>¿Usas Lemon?</b><p class="suave" style="margin:4px 0 12px">Puedes enviarme desde tu Lemon a este usuario.</p>
+      <button class="btn ancho" id="copiarLemon">Copiar ${APOYO.lemon}</button></div>`);
   $("#copiarLemon").onclick = async () => { try { await navigator.clipboard.writeText(APOYO.lemon); avisar("Usuario copiado"); } catch { prompt("Copia este usuario:", APOYO.lemon); } };
 }
 const enlacePagina = () => new URL("./", location.href.split(/[?#]/)[0]).href;
