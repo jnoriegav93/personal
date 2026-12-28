@@ -1,5 +1,8 @@
-const VERSION = "1228.00";
+const VERSION = "1228.012";
 const NOVEDADES = [
+  { v: "1228.012", cambios: [
+    "Iconos en Agregar a mano, Dictar y las pestañas de Cambiar.",
+    "Compartir app queda solo en Inicio." ] },
   { v: "1228.00", cambios: [
     "Sección Donativos en Perfil, con Ko-fi." ] },
   { v: "1227.22", cambios: [

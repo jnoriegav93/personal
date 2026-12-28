@@ -338,3 +338,7 @@ dialog>h2{min-height:34px}dialog>h2~*,dialog .duo,dialog #k-leer video,dialog fo
 .compartirApp{margin:12px 0}#qrApp{display:block;width:min(64%,220px);height:auto;margin:8px auto 14px;border-radius:12px;image-rendering:pixelated}.centrado .nota{margin:10px 0 0}
 .boton{display:flex;align-items:center;justify-content:center;gap:10px;min-height:46px;margin-top:10px;padding:0 16px;border:1px solid var(--borde);border-radius:14px;background:var(--campo);color:var(--texto);font-weight:600;text-decoration:none}.boton.principal{background:var(--accion);border-color:#8f99ff;color:#fff}.boton svg{width:22px;height:22px;flex:none;fill:none;stroke:currentColor;stroke-width:1.8;stroke-linecap:round;stroke-linejoin:round}
 .montos{display:grid;grid-template-columns:repeat(3,1fr);gap:10px;margin:8px 0 14px}.montos>*{margin:0;min-height:50px;font-size:1.05rem;font-weight:700}
+#tabsCambio button{flex-direction:column;gap:3px;min-height:60px;position:relative}#tabsCambio svg{width:22px;height:22px;flex:none;fill:none;stroke:currentColor;stroke-width:1.8;stroke-linecap:round;stroke-linejoin:round}
+#btnManual,#btnVoz{padding:0 8px;gap:8px}
+#tabsCambio #nSol{position:absolute;top:4px;left:calc(50% + 9px)}#nSol[hidden]{display:none}
+@media (max-width:370px){#btnManual,#btnVoz{padding:0 4px;gap:6px;font-size:.86rem}#btnManual svg,#btnVoz svg{width:19px;height:19px}}
