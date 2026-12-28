@@ -1,5 +1,9 @@
-const VERSION = "1227.20";
+const VERSION = "1227.21";
 const NOVEDADES = [
+  { v: "1227.21", cambios: [
+    "Una figura ya cambiada con otra persona sale en gris en los dos teléfonos.",
+    "Al cerrar un cambio, la app te propone avisar a quienes esperaban esas figuras.",
+    "Cualquiera de los dos puede avisar, no solo quien envió la solicitud." ] },
   { v: "1227.20", cambios: [
     "Enlaces de intercambio más cortos, con tarjeta e imagen en WhatsApp.",
     "Ofrece o pide la misma figura a varias personas: gana quien la cambie primero.",

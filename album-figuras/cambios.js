@@ -12,12 +12,16 @@ const conseguida = (a, c) => a.inventario[c] > 0 || (a.temporal ?? []).some(x =>
 // Marca de una figura dentro de un cambio abierto: [clase, símbolo, explicación] o null.
 function marca(a, c, lado, s) {
   if (!a || !abierta(s)) return null;
+  if (s.idas?.includes(c)) return ["ida", "✕", lado === "recibo" ? `${s.nombre} ya la cambió con otra persona` : `${s.nombre} ya la consiguió con otra persona`];
   if (lado === "recibo") return conseguida(a, c) ? ["hecha", "✓", "Ya la conseguiste"] : otros(a, c, lado, s).length ? ["varias", "⇄", "Pedida a otras personas"] : null;
   if (!(a.inventario[c] > 0)) return ["fuera", "✕", "Ya la cambiaste o no la tienes"];
   if (a.inventario[c] === 1) return ["unica", "1", "Es tu única copia"];
   return otros(a, c, lado, s).length ? ["varias", "⇄", "Ofrecida a otras personas"] : null;
 }
 const resueltas = (a, s) => ({ recibo: s.recibo.filter(c => marca(a, c, "recibo", s)?.[0] === "hecha"), doy: s.doy.filter(c => ["fuera", "unica"].includes(marca(a, c, "doy", s)?.[0])) });
+// Figuras de este cambio que de mi lado ya no van. s.idas guarda las que la otra persona avisó; s.avisado, las que yo le avisé.
+const misIdas = s => { const a = buscarAlbum(s.album); if (!a || !abierta(s)) return []; const q = resueltas(a, s); return [...q.recibo, ...q.doy].sort(orden); };
+const faltaAvisar = s => /^[0-9a-f]{10}$/.test(s.id) && (s.dir === "env" || s.estado === "aceptada") && misIdas(s).join() !== (s.avisado ?? "");
 const repetidas = a => Object.entries(a.inventario).filter(([, n]) => n > 1).map(([c, n]) => ({ c, n: n - 1 })).sort((x, y) => orden(x.c, y.c));
 function vencer() { let n = 0; for (const s of bd.solicitudes ?? []) if (s.dir === "env" && s.estado === "pendiente" && Date.now() - s.t > VENCE) { s.estado = "vencida"; n++; } if (n) guardar(); }
 const base = () => location.origin + location.pathname;
@@ -38,7 +42,7 @@ class Bytes {
 const control = b => b.reduce((s, x) => (s * 31 + x) & 255, 7);
 const cerrarEnlace = w => `${base()}#${aB64(new Uint8Array([...w.b, control(w.b)]))}`;
 function abrirBytes(t) { const b = [...deB64(t)]; if (b.length < 4 || control(b.slice(0, -1)) !== b.at(-1)) throw 0; return new Bytes(b.slice(0, -1)); }
-const TIPO = { cambio: 11, solicitud: 12, respuesta: 13 }, DIA = 864e5;
+const TIPO = { cambio: 11, solicitud: 12, respuesta: 13, aviso: 14 }, DIA = 864e5;
 function escribirAlbum(w, a) { w.t(nombreAlbum(a)).n(a.total ?? 0); const x = aparte(a); w.n(x.length); for (const t of x) w.t(t.prefijo).n(t.cantidad); return esperados(a); }
 function leerAlbum(w) {
   const nombre = w.lt(60), total = w.ln(), k = w.ln(), tipos = []; if (!nombre || total > 2000 || k > 30) throw 0;
@@ -94,7 +98,7 @@ function verTab(t) {
   if (t === "qr") pintarQR();
 }
 document.querySelectorAll("#tabsCambio button").forEach(b => b.onclick = () => verTab(b.dataset.t));
-const porAtender = s => (s.dir === "rec" && s.estado === "pendiente") || s.estado === "aceptada";
+const porAtender = s => (s.dir === "rec" && s.estado === "pendiente") || s.estado === "aceptada" || faltaAvisar(s);
 const insignia = ([clase, simbolo, t]) => crear("i", { className: `insignia ${clase}`, textContent: simbolo, title: t, ariaLabel: t });
 const vacio = t => crear("p", { className: "glass tarjeta", textContent: t });
 function pintarCambiar() {
@@ -116,8 +120,8 @@ function pintarCambiar() {
   const fecha = t => new Date(t).toLocaleDateString("es", { day: "numeric", month: "short" });
   const E = { pendiente: ["t-falta", "Pendiente"], aceptada: ["t-falta", "Por validar"], hecha: ["t-ok", "Completada"], rechazada: ["t-error", "Rechazada"], cancelada: ["t-error", "Cancelada"], vencida: ["t-falta", "Sin respuesta"] };
   $("solLista").replaceChildren(...(sol.length ? sol.map(s => {
-    const [c, t] = E[s.estado], al = buscarAlbum(s.album), q = al && abierta(s) ? resueltas(al, s) : { recibo: [], doy: [] }, nq = q.recibo.length + q.doy.length, R = s.real, b = crear("button", { className: "glass sol" }, crear("div", { className: "inicial", textContent: s.nombre.charAt(0).toUpperCase() }),
-      crear("div", {}, crear("strong", { textContent: s.dir === "rec" ? `${s.nombre} te propone un cambio` : `Tu propuesta a ${s.nombre}` }), crear("small", { textContent: `${nombreReal(s.album)}. ${R ? `Recibiste ${R.recibo.length} de ${s.recibo.length}, entregaste ${R.doy.length} de ${s.doy.length}` : `Recibes ${s.recibo.length}, entregas ${s.doy.length}`}. ${fecha(s.t)}` }), ...(nq ? [crear("small", { className: "t-falta", textContent: `⚠ Revisa antes de cambiar: ${[...q.recibo, ...q.doy].join(", ")}` })] : [])), crear("em", { className: c, textContent: t }));
+    const [c, t] = E[s.estado], al = buscarAlbum(s.album), q = [...new Set([...misIdas(s), ...(al && abierta(s) ? s.idas ?? [] : [])])].sort(orden), R = s.real, b = crear("button", { className: "glass sol" }, crear("div", { className: "inicial", textContent: s.nombre.charAt(0).toUpperCase() }),
+      crear("div", {}, crear("strong", { textContent: s.dir === "rec" ? `${s.nombre} te propone un cambio` : `Tu propuesta a ${s.nombre}` }), crear("small", { textContent: `${nombreReal(s.album)}. ${R ? `Recibiste ${R.recibo.length} de ${s.recibo.length}, entregaste ${R.doy.length} de ${s.doy.length}` : `Recibes ${s.recibo.length}, entregas ${s.doy.length}`}. ${fecha(s.t)}` }), ...(q.length ? [crear("small", { className: "t-falta", textContent: `Ya no ${q.length === 1 ? "va" : "van"}: ${q.join(", ")}${faltaAvisar(s) ? ". Falta avisarle" : ""}` })] : [])), crear("em", { className: c, textContent: t }));
     b.onclick = () => verSolicitud(s); return b;
   }) : [vacio("No hay solicitudes. Escanea el código de otra persona o abre su enlace para proponerle un cambio.")]));
   const h = bd.cambios ?? [];
@@ -223,18 +227,23 @@ $("kAplicar").onclick = () => {
   guardar(); limpiarResultado(); pintar(); $("dCambio").close(); avisar(avisoCambio(cambio.recibo.size, cambio.doy.size), "ok");
 };
 // La solicitud se escribe desde el punto de vista de quien la recibe: primero lo que recibe, después lo que entrega.
+function escribirGrupo(w, l, g) { const n = g.map(c => l.indexOf(c)).filter(i => i >= 0).sort((x, y) => x - y); w.n(n.length); n.forEach((v, i) => w.n(i ? v - n[i - 1] - 1 : v)); }
+function leerGrupo(w, l) { const n = w.ln(); if (n > 600) throw 0; let v = -1; return Array.from({ length: n }, () => { v += w.ln() + 1; if (!l[v]) throw 0; return l[v]; }); }
+function escribirCodigo(w, id) { for (let i = 0; i < 10; i += 2) w.b.push(parseInt(id.slice(i, i + 2), 16)); return w; }
+// Aviso de que algunas figuras del cambio ya no van. Lo puede enviar cualquiera de los dos.
+function enlaceAviso(s) { const w = escribirCodigo(new Bytes([TIPO.aviso]), s.id).t(miNombre()); escribirGrupo(w, escribirAlbum(w, buscarAlbum(s.album)), misIdas(s)); return cerrarEnlace(w); }
 function enlaceSolicitud(s) {
   if (!/^[0-9a-f]{10}$/.test(s.id)) return `${base()}#solicitud=` + ["1", s.id, enc(miNombre()), enc(s.album), s.doy.join("."), s.recibo.join(".")].join("~");
   const a = buscarAlbum(s.album), w = new Bytes([TIPO.solicitud]); for (let i = 0; i < 10; i += 2) w.b.push(parseInt(s.id.slice(i, i + 2), 16));
   w.t(miNombre()); const l = escribirAlbum(w, a);
-  for (const g of [s.doy, s.recibo]) { const n = g.map(c => l.indexOf(c)).filter(i => i >= 0).sort((x, y) => x - y); w.n(n.length); n.forEach((v, i) => w.n(i ? v - n[i - 1] - 1 : v)); }
+  for (const g of [s.doy, s.recibo, misIdas(s)]) escribirGrupo(w, l, g);
   return cerrarEnlace(w);
 }
 const nuevoCodigo = () => [...crypto.getRandomValues(new Uint8Array(5))].map(x => x.toString(16).padStart(2, "0")).join("");
-const mensajeSolicitud = s => `Te propongo un cambio de ${nombreReal(s.album)}.\n\nTe doy: ${s.doy.join(", ") || "ninguna"}\nMe das: ${s.recibo.join(", ") || "ninguna"}\n\nAcepta o rechaza aquí:\n${enlaceSolicitud(s)}`;
+const mensajeSolicitud = s => { const f = misIdas(s), l = g => g.filter(c => !f.includes(c)).join(", ") || "ninguna"; return `Te propongo un cambio de ${nombreReal(s.album)}.\n\nTe doy: ${l(s.doy)}\nMe das: ${l(s.recibo)}${f.length ? `\nYa no van: ${f.join(", ")}` : ""}\n\nAcepta o rechaza aquí:\n${enlaceSolicitud(s)}`; };
 $("kSolicitar").onclick = () => {
   const s = { id: nuevoCodigo(), dir: "env", nombre: cambio.persona, album: nombreAlbum(album()), recibo: [...cambio.recibo], doy: [...cambio.doy], estado: "pendiente", t: Date.now() };
-  (bd.solicitudes ??= []).unshift(s); guardar(); $("dCambio").close(); irA("Cambiar"); verTab("sol"); pintarCambiar();
+  (bd.solicitudes ??= []).unshift(s); s.avisado = misIdas(s).join(); guardar(); $("dCambio").close(); irA("Cambiar"); verTab("sol"); pintarCambiar();
   ofrecerEnlace("Enviar solicitud", "Mándale este mensaje. Cuando responda, te llegará otro enlace: ábrelo para continuar.", mensajeSolicitud(s));
 };
 
@@ -246,10 +255,11 @@ function procesarEnlace(t) {
     const w = abrirBytes(t.split("#").pop()), tipo = w.b[w.i++], id = () => Array.from({ length: 5 }, () => { const x = w.b[w.i++]; if (x === undefined) throw 0; return x.toString(16).padStart(2, "0"); }).join("");
     if (tipo === TIPO.cambio) return comparar(leerCompacto(w));
     if (tipo === TIPO.solicitud) {
-      const i = id(), nombre = w.lt(30), a = leerAlbum(w), grupo = () => { const n = w.ln(); if (n > 600) throw 0; let v = -1; return Array.from({ length: n }, () => { v += w.ln() + 1; if (!a.lista[v]) throw 0; return a.lista[v]; }); };
-      return recibirSolicitud(i, nombre, a.nombre, grupo(), grupo());
+      const i = id(), nombre = w.lt(30), a = leerAlbum(w), rec = leerGrupo(w, a.lista), doy = leerGrupo(w, a.lista);
+      return recibirSolicitud(i, nombre, a.nombre, rec, doy, w.i < w.b.length ? leerGrupo(w, a.lista) : []);
     }
-    if (tipo === TIPO.respuesta) { const i = id(), si = w.ln(); return recibirRespuesta(i, si === 1, w.lt(30)); }
+    if (tipo === TIPO.respuesta) { const i = id(), si = w.ln(); const nombre = w.lt(30); return recibirRespuesta(i, si === 1, nombre, w.i < w.b.length ? leerGrupo(w, leerAlbum(w).lista) : []); }
+    if (tipo === TIPO.aviso) { const i = id(), nombre = w.lt(30); return recibirAviso(i, nombre, leerGrupo(w, leerAlbum(w).lista)); }
     throw 0;
   } catch (e) { console.error(e); return avisar("Ese enlace está incompleto o dañado. Pide que te lo envíen otra vez"); }
   if (t.includes("#cambio=")) { const d = leerCambio(t); return d ? comparar(d) : avisar("Ese enlace de intercambio está incompleto o dañado"); }
@@ -263,18 +273,27 @@ function procesarEnlace(t) {
     recibirRespuesta(id, r === "a", texto(n ?? "", 30));
   } catch { avisar("Ese enlace está incompleto o dañado"); }
 }
-function recibirSolicitud(id, nombre, al, recibo, doy) {
+function anotarIdas(s, idas) { const antes = (s.idas ?? []).join(); s.idas = idas.filter(c => s.recibo.includes(c) || s.doy.includes(c)); return s.idas.join() !== antes; }
+const textoIdas = s => s.idas.length ? `${s.nombre} avisa que ya no ${s.idas.length === 1 ? "va la" : "van"} ${s.idas.join(", ")}` : `${s.nombre} actualizó el cambio: todas siguen en pie`;
+function recibirAviso(id, nombre, idas) {
+  const s = (bd.solicitudes ?? []).find(s => s.id === id);
+  irA("Cambiar"); verTab("sol");
+  if (!s) return avisar("Ese aviso es de un cambio que no está en este teléfono");
+  if (!abierta(s)) { verSolicitud(s); return avisar("Ese cambio ya está cerrado", "falta"); }
+  s.nombre = nombre || s.nombre; const c = anotarIdas(s, idas); guardar(); pintar(); verSolicitud(s); avisar(c ? textoIdas(s) : "Ya tenías este aviso", "falta");
+}
+function recibirSolicitud(id, nombre, al, recibo, doy, idas = []) {
   if (!recibo.length && !doy.length) throw 0;
   let s = (bd.solicitudes ??= []).find(s => s.id === id);
   irA("Cambiar"); verTab("sol");
   if (s?.dir === "env") return avisar("Esta solicitud la enviaste tú. Compártela con la otra persona", "falta");
-  if (!s) { s = { id, dir: "rec", nombre: nombre || "Otra persona", album: al, recibo, doy, estado: "pendiente", t: Date.now() }; bd.solicitudes.unshift(s); guardar(); }
+  if (!s) { s = { id, dir: "rec", nombre: nombre || "Otra persona", album: al, recibo, doy, estado: "pendiente", t: Date.now() }; bd.solicitudes.unshift(s); anotarIdas(s, idas); guardar(); }
   else if (s.estado === "pendiente" || s.estado === "aceptada") {
-    if (s.recibo.join() !== recibo.join() || s.doy.join() !== doy.join()) { Object.assign(s, { recibo, doy, nombre: nombre || s.nombre }); guardar(); setTimeout(() => avisar(`${s.nombre} actualizó el cambio. Revísalo`, "falta"), 200); }
+    Object.assign(s, { recibo, doy, nombre: nombre || s.nombre }); if (anotarIdas(s, idas)) setTimeout(() => avisar(textoIdas(s), "falta"), 200); guardar();
   }
   pintarCambiar(); verSolicitud(s);
 }
-function recibirRespuesta(id, si, nombre) {
+function recibirRespuesta(id, si, nombre, idas = []) {
   const s = (bd.solicitudes ?? []).find(s => s.id === id && s.dir === "env");
   irA("Cambiar"); verTab("sol");
   if (!s) return avisar("Esa respuesta es de una solicitud que no está en este teléfono");
@@ -282,18 +301,19 @@ function recibirRespuesta(id, si, nombre) {
   if (s.estado !== "pendiente" && s.estado !== "vencida") { verSolicitud(s); return avisar("Esa respuesta ya estaba registrada", "falta"); }
   s.nombre = nombre || s.nombre;
   if (si && !buscarAlbum(s.album)) return avisar(`No tienes el álbum "${nombreReal(s.album)}"`);
-  s.estado = si ? "aceptada" : "rechazada"; guardar(); limpiarResultado(); pintar(); verSolicitud(s);
-  avisar(si ? `${s.nombre} aceptó. Cuando se junten, confirma aquí lo que se cambió` : `${s.nombre} rechazó el cambio`, si ? "ok" : "error");
+  s.estado = si ? "aceptada" : "rechazada"; anotarIdas(s, idas); guardar(); limpiarResultado(); pintar(); verSolicitud(s);
+  avisar(si ? `${s.nombre} aceptó. Cuando se junten, confirma aquí lo que se cambió${s.idas.length ? `. Ya no ${s.idas.length === 1 ? "va la" : "van"} ${s.idas.join(", ")}` : ""}` : `${s.nombre} rechazó el cambio`, si ? "ok" : "error");
 }
 let viendo = null, hecho = null;
 function verSolicitud(s) {
   viendo = s; const a = buscarAlbum(s.album), rec = s.dir === "rec", pend = s.estado === "pendiente" || s.estado === "vencida", val = s.estado === "aceptada" && !!a, R = s.real;
   $("oTitulo").textContent = val ? `Validar cambio con ${s.nombre}` : rec ? `${s.nombre} te propone un cambio` : `Tu propuesta a ${s.nombre}`; $("oTexto").textContent = nombreReal(s.album);
   // Por defecto se marca lo que todavía tiene sentido cambiar.
-  if (val) hecho = { recibo: new Set(s.recibo.filter(c => !conseguida(a, c))), doy: new Set(s.doy.filter(c => a.inventario[c] > 1)), masR: [], masD: [] };
+  if (val) hecho = { recibo: new Set(s.recibo.filter(c => !conseguida(a, c) && !s.idas?.includes(c))), doy: new Set(s.doy.filter(c => a.inventario[c] > 1 && !s.idas?.includes(c))), masR: [], masD: [] };
   pintarFichas(val);
   $("oAyuda").hidden = $("oValidar").hidden = $("oMasR").hidden = $("oMasD").hidden = !val; $("oEntradaR").value = $("oEntradaD").value = "";
   const q = a && (pend || val) ? resueltas(a, s) : { recibo: [], doy: [] }, sin = q.doy.filter(c => !(a.inventario[c] > 0)), unica = q.doy.filter(c => a.inventario[c] === 1), notas = [];
+  if (abierta(s) && s.idas?.length) notas.push([`${s.nombre} ya cambió con otra persona: ${s.idas.join(", ")}`, "falta"]);
   if (q.recibo.length) notas.push([`✓ Ya conseguiste: ${q.recibo.join(", ")}. Te llegaría repetida`, "falta"]);
   if (sin.length) notas.push([`Ya cambiaste o no tienes: ${sin.join(", ")}`, "error"]);
   if (unica.length) notas.push([`Es tu única copia: ${unica.join(", ")}. Si la entregas, te quedas sin ella`, "falta"]);
@@ -305,8 +325,8 @@ function verSolicitud(s) {
   else if (rec && pend && sin.length) poner($("oEstado"), "Puedes aceptar, pero al juntarse solo entregarás lo que tengas", "falta");
   else poner($("oEstado"), { pendiente: rec ? "Falta tu respuesta" : "Falta que responda. Su respuesta llega en otro enlace", hecha: R ? `Completada. Recibiste ${R.recibo.length} y entregaste ${R.doy.length}` : "Completada", rechazada: "Rechazada", cancelada: "Cancelada", vencida: "Lleva más de 7 días sin respuesta. Puedes reenviarla o cancelarla" }[s.estado], { pendiente: "falta", hecha: "ok", rechazada: "error", cancelada: "error", vencida: "falta" }[s.estado]);
   $("oAcciones").hidden = !rec || !pend; $("oAceptar").disabled = !a || (sin.length === s.doy.length && s.doy.length > 0);
-  const quitar = q.recibo.length + sin.length + unica.length, queda = s.recibo.length + s.doy.length - quitar;
-  $("oActualizar").hidden = rec || !quitar || !queda || !(pend || val); $("oCancelar").hidden = !((pend && !rec) || val);
+  const idas = misIdas(s);
+  $("oActualizar").hidden = !faltaAvisar(s); $("oActualizar").textContent = idas.length ? `Avisar a ${s.nombre} que ya no ${idas.length === 1 ? "va la" : "van"} ${idas.length > 4 ? `${idas.length} figuras` : idas.join(", ")}` : `Avisar a ${s.nombre} que todas siguen en pie`; $("oCancelar").hidden = !((pend && !rec) || val);
   $("oReenviar").hidden = rec ? !["aceptada", "rechazada"].includes(s.estado) : !pend; $("oReenviar").textContent = rec ? "Volver a enviar mi respuesta" : "Volver a enviar la solicitud";
   if (!$("dSolicitud").open) $("dSolicitud").showModal();
 }
@@ -317,7 +337,7 @@ function pintarFichas(val) {
     $(el).replaceChildren(...(l.length ? l.map(c => {
       const m = marca(a, c, lado, s), t = m ? `${c}. ${m[2]}` : c;
       const b = val ? crear("button", { type: "button", textContent: c, title: t, disabled: lado === "doy" && !(a.inventario[c] > 0) }) : crear("span", { textContent: c, title: t, className: s.real && !s.real[lado].includes(c) ? "no" : "" });
-      if (m) b.append(insignia(m));
+      if (m) { b.append(insignia(m)); if (m[0] !== "varias") b.classList.add("gris"); }
       if (val) { b.setAttribute("aria-pressed", hecho[lado].has(c)); b.onclick = () => { hecho[lado].has(c) ? hecho[lado].delete(c) : hecho[lado].add(c); b.setAttribute("aria-pressed", hecho[lado].has(c)); mirarValidar(); }; }
       return b;
     }) : [crear("p", { textContent: "Ninguna" })]));
@@ -334,12 +354,24 @@ function agregarOtra(lado) {
 }
 $("oMasR").onsubmit = e => { e.preventDefault(); agregarOtra("recibo"); };
 $("oMasD").onsubmit = e => { e.preventDefault(); agregarOtra("doy"); };
-$("oActualizar").onclick = () => {
-  const s = viendo, a = buscarAlbum(s.album), q = resueltas(a, s);
-  s.recibo = s.recibo.filter(c => !q.recibo.includes(c)); s.doy = s.doy.filter(c => !q.doy.includes(c)); if (s.estado === "vencida") { s.estado = "pendiente"; s.t = Date.now(); }
-  guardar(); pintar(); $("dSolicitud").close();
-  ofrecerEnlace("Enviar cambio actualizado", `Quitamos lo que ya cambiaste con otra persona. Envíaselo a ${s.nombre} para que vea lo mismo que tú.`, mensajeSolicitud(s));
-};
+// Le manda a la otra persona lo que ya no va, para que lo vea en gris igual que aquí.
+function avisarCambio(s) {
+  const f = misIdas(s), t = s.dir === "env" && s.estado !== "aceptada" ? mensajeSolicitud(s)
+    : `Sobre nuestro cambio de ${nombreReal(s.album)}: ${f.length ? `ya no ${f.length === 1 ? "va la" : "van"} ${f.join(", ")}` : "todas las figuras siguen en pie"}.\n\nÁbrelo para actualizarlo:\n${enlaceAviso(s)}`;
+  s.avisado = f.join(); guardar(); pintarCambiar();
+  ofrecerEnlace(`Avisar a ${s.nombre}`, "Al abrir este enlace, esas figuras le saldrán en gris también.", t);
+}
+$("oActualizar").onclick = () => { const s = viendo; $("dSolicitud").close(); avisarCambio(s); };
+// Tras cerrar un cambio, propone avisar a quienes esperaban las mismas figuras.
+let avisando = false;
+function ofrecerAvisos() {
+  const l = (bd.solicitudes ?? []).filter(faltaAvisar); avisando = l.length > 0; if (!l.length) return;
+  $("wLista").replaceChildren(...l.map(s => { const f = misIdas(s); return crear("li", {}, crear("div", { className: "inicial", textContent: s.nombre.charAt(0).toUpperCase() }), crear("span", {}, crear("strong", { textContent: s.nombre }), crear("small", { textContent: f.length ? `Ya no ${f.length === 1 ? "va la" : "van"} ${f.join(", ")}` : "Todas siguen en pie" })), crear("button", { className: "principal", textContent: "Avisar", onclick: () => { avisando = false; $("dAvisos").close(); avisando = true; avisarCambio(s); } })); }));
+  $("dAvisos").showModal();
+}
+$("wCerrar").onclick = () => $("dAvisos").close();
+$("dAvisos").addEventListener("close", () => { if (!$("dEnlace").open) avisando = false; });
+$("dEnlace").addEventListener("close", () => { if (avisando) ofrecerAvisos(); });
 function mirarValidar() {
   const r = hecho.recibo.size, d = hecho.doy.size, R = viendo.recibo.length, D = viendo.doy.length, todo = r === R && d === D && !hecho.masR.length && !hecho.masD.length;
   poner($("oEstado"), todo ? `Se cambió todo: recibes ${r} y entregas ${d}` : `Recibes ${r} (acordadas ${R}) y entregas ${d} (acordadas ${D})`, todo ? "ok" : "falta");
@@ -353,23 +385,24 @@ $("oCancelar").onclick = async () => {
 $("oValidar").onclick = () => {
   const s = viendo, a = buscarAlbum(s.album), r = [...hecho.recibo].sort(orden), d = [...hecho.doy].filter(c => a.inventario[c] > 0).sort(orden);
   s.estado = "hecha"; s.real = { recibo: r, doy: d }; seleccionar(a); if (r.length + d.length) aplicarCambio(a, r, d, s.nombre);
-  guardar(); limpiarResultado(); pintar(); $("dSolicitud").close(); const af = (bd.solicitudes ?? []).filter(x => abierta(x) && buscarAlbum(x.album) === a && (x.recibo.some(c => r.includes(c)) || x.doy.some(c => d.includes(c) && !(a.inventario[c] > 1)))).map(x => x.nombre);
-  avisar((r.length + d.length ? avisoCambio(r.length, d.length) : "Cambio cerrado sin figuras") + (af.length ? `. Revisa tus cambios con ${[...new Set(af)].join(", ")}` : ""), "ok");
+  guardar(); limpiarResultado(); pintar(); $("dSolicitud").close();
+  avisar(r.length + d.length ? avisoCambio(r.length, d.length) : "Cambio cerrado sin figuras", "ok"); ofrecerAvisos();
 };
 function enlaceRespuesta(s) {
   if (!/^[0-9a-f]{10}$/.test(s.id)) return `${base()}#respuesta=1~${s.id}~${s.estado !== "rechazada" ? "a" : "r"}~${enc(miNombre())}`; // solicitud de una versión anterior
   const w = new Bytes([TIPO.respuesta]); for (let i = 0; i < 10; i += 2) w.b.push(parseInt(s.id.slice(i, i + 2), 16));
-  return cerrarEnlace(w.n(s.estado !== "rechazada" ? 1 : 0).t(miNombre()));
+  w.n(s.estado !== "rechazada" ? 1 : 0).t(miNombre()); const f = misIdas(s); if (f.length) escribirGrupo(w, escribirAlbum(w, buscarAlbum(s.album)), f);
+  return cerrarEnlace(w);
 }
 const mensajeRespuesta = s => `${s.estado !== "rechazada" ? "Acepté" : "Esta vez no puedo aceptar"} tu cambio de ${nombreReal(s.album)}. Ábrelo para continuar:\n${enlaceRespuesta(s)}`;
 function responder(si) {
   const s = viendo, a = buscarAlbum(s.album); if (s.estado !== "pendiente" || (si && !a)) return verSolicitud(s);
-  s.estado = si ? "aceptada" : "rechazada"; guardar(); limpiarResultado(); pintar(); $("dSolicitud").close();
+  s.estado = si ? "aceptada" : "rechazada"; if (si) s.avisado = misIdas(s).join(); guardar(); limpiarResultado(); pintar(); $("dSolicitud").close(); // la respuesta ya lleva lo que no va
   ofrecerEnlace("Avísale", si ? "Envíale la respuesta. Cuando se junten, confirma en Solicitudes lo que se cambió de verdad." : "Envíale la respuesta para que lo sepa.", mensajeRespuesta(s));
 }
 $("oAceptar").onclick = () => responder(true);
 $("oRechazar").onclick = () => responder(false);
-$("oReenviar").onclick = () => { const s = viendo; $("dSolicitud").close(); s.dir === "env" ? ofrecerEnlace("Enviar solicitud", "Mándale este mensaje.", mensajeSolicitud(s)) : ofrecerEnlace("Avísale", "Envíale tu respuesta.", mensajeRespuesta(s)); };
+$("oReenviar").onclick = () => { const s = viendo; s.avisado = misIdas(s).join(); guardar(); $("dSolicitud").close(); s.dir === "env" ? ofrecerEnlace("Enviar solicitud", "Mándale este mensaje.", mensajeSolicitud(s)) : ofrecerEnlace("Avísale", "Envíale tu respuesta.", mensajeRespuesta(s)); };
 $("oCerrar").onclick = () => $("dSolicitud").close();
 const hayEnlace = () => esEnlace(location.hash);
 function abrirEnlace() { if (!hayEnlace()) return; const h = location.hash; history.replaceState(null, "", location.pathname + location.search); procesarEnlace(h); }
