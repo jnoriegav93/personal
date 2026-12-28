@@ -1,7 +1,7 @@
 "use strict";
 /* JM Ranking. Las canciones viven en canciones.json; aquí solo se guarda el orden de cada persona (localStorage). */
 
-const VERSION = "1227.22";    // al publicar, cambiarla también en index.html y sw.js (?v=)
+const VERSION = "1227.23";    // al publicar, cambiarla también en index.html y sw.js (?v=)
 const CLAVE = "jmranking:v1";
 const $ = s => document.querySelector(s);
 const vista = $("#vista"), hoja = $("#hoja"), cuerpo = $("#hojaCuerpo");
@@ -327,8 +327,17 @@ function perfil() {
     <div class="bloque"><b>Comparte JM Ranking</b><p class="suave" style="margin:4px 0 12px">Se envía solo el enlace de la página, no tu perfil ni tu ranking.</p>
       <button class="btn ancho" data-a="compartirPagina">${I.compartir}Compartir la página</button></div>`);
 }
+const enlacePagina = () => new URL("./", location.href.split(/[?#]/)[0]).href;
+// Texto que acompaña a la imagen e invita a usar la app
+function textoCompartir(k) {
+  const n = id => (k === "discos" ? ALBUM : CANCION).get(id).nombre, fin = `JM Ranking (gratis, hecho por un fan): ${enlacePagina()}`;
+  if (k === "torneo") return `🏆 "${n(jugar(E.torneo).campeona)}" ganó mi torneo de canciones de ${artista}. ¿Cuál ganaría el tuyo?\n\nJuégalo en ${fin}`;
+  const top = lista(k).slice(0, 3).map((id, i) => `${i + 1}. ${n(id)}`).join("\n");
+  const de = k === "discos" ? `Mis discos favoritos de ${artista}` : k === "total" ? `Mi top de canciones de ${artista}` : `Mi ranking de "${ALBUM.get(k.slice(6)).nombre}", de ${artista}`;
+  return `🎵 ${de}:\n${top}\n\n¿Y el tuyo? Ármalo en ${fin}`;
+}
 async function compartirPagina() {
-  const url = new URL("./", location.href.split(/[?#]/)[0]).href, datos = { title: "JM Ranking", text: `Ordena a tu gusto las canciones de ${artista} y arma tu torneo:`, url };
+  const url = enlacePagina(), datos = { title: "JM Ranking", text: `Ordena a tu gusto las canciones de ${artista} y arma tu torneo:`, url };
   if (navigator.share) { try { return await navigator.share(datos); } catch (e) { if (e.name === "AbortError") return; } }
   try { await navigator.clipboard.writeText(url); avisar("Enlace copiado"); } catch { prompt("Copia este enlace:", url); }
 }
@@ -359,7 +368,7 @@ function avisar(t) {
 /* ---------- Escuchar un fragmento (reproductor oficial de Spotify) ---------- */
 // Sin sesión de Spotify suena un fragmento de unos 30 segundos; con sesión puede sonar completa.
 // Se prepara al entrar a una pantalla con canciones, para que el primer toque responda rápido.
-let apiSpotify, control, creando, actual = null, empezo = false, pendiente = null, relojCarga;
+let apiSpotify, control, creando, actual = null, empezo = false, pendiente = null, relojCarga, silencio = 0;
 const uriDe = id => "spotify:track:" + idSpotify(CANCION.get(id));
 const cargarSpotify = () => apiSpotify ||= new Promise((ok, mal) => {
   window.onSpotifyIframeApiReady = ok;
@@ -394,6 +403,7 @@ function crearReproductor(id) {
       ct.addListener("playback_update", e => {
         const { isPaused, playingURI } = e.data;
         if (playingURI && actual && playingURI !== uriDe(actual)) return;   // aviso tardío de la canción anterior
+        if (!isPaused && Date.now() < silencio) return ct.pause();        // arrancó justo después de pedir silencio
         if (!isPaused) { empezo = true; pendiente = null; clearTimeout(relojCarga); estadoSonido(actual, null); }
         else if (!pendiente) estadoSonido(null, null);
       });
@@ -411,7 +421,13 @@ async function prepararSonido() {
   barraSonido(true);
   try { await crearReproductor(id); } catch { if (!pendiente) barraSonido(false); }
 }
+function pausarSonido() {
+  if (!sonando && !cargando && !pendiente) return;
+  pendiente = null; clearTimeout(relojCarga); silencio = Date.now() + 2500;
+  control?.pause(); estadoSonido(null, null);
+}
 async function oir(id) {
+  silencio = 0;
   if (control && actual === id && empezo) { pendiente = null; return control.togglePlay(); }
   pendiente = id; estadoSonido(null, id); barraSonido(true);
   clearTimeout(relojCarga);
@@ -632,13 +648,16 @@ async function compartir(k) {
   let blob; try { blob = torneo ? await aBlob(await DISENOS[d][1](jugar(E.torneo))) : await imagen(k); if (!blob) throw new Error("sin imagen"); }
   catch (e) { console.error(e); if (yo === turno && hoja.open) mostrar("<p>No se pudo crear la imagen. Cierra y vuelve a intentarlo.</p>"); return; }
   if (yo !== turno || !hoja.open) return;
-  const f = new File([blob], torneo ? `mi-torneo-${d}.png` : "mi-jm-ranking.png", { type: "image/png" }), puede = navigator.canShare?.({ files: [f] });
+  const f = new File([blob], torneo ? `mi-torneo-${d}.png` : "mi-jm-ranking.png", { type: "image/png" }), puede = navigator.canShare?.({ files: [f] }), texto = textoCompartir(k);
   URL.revokeObjectURL(urlPrevia); urlPrevia = URL.createObjectURL(blob);
   mostrar(`<div class="marcoPrevia"><img class="previa" src="${urlPrevia}" alt="Imagen con ${torneo ? "tu torneo: " + DISENOS[d][0] : "tu ranking"}"></div>
     ${d === "completo" && torneo ? '<p class="suave nota">Tiene todos los duelos. Se lee mejor al ampliarla.</p>' : ""}
-    <div class="${puede ? "par" : "bloque"}"><button class="btn ${puede ? "" : "fuerte ancho"}" id="bajarImg">Descargar</button>${puede ? '<button class="btn fuerte" id="enviarImg">Compartir</button>' : ""}</div>`);
+    <div class="${puede ? "par" : "bloque"}"><button class="btn ${puede ? "" : "fuerte ancho"}" id="bajarImg">Descargar</button>${puede ? '<button class="btn fuerte" id="enviarImg">Compartir</button>' : ""}</div>
+    <div class="bloque"><b>Texto para acompañarla</b><p class="textoCompartir">${esc(texto)}</p><button class="btn ancho" id="copiarTexto">Copiar texto</button>
+      <p class="suave nota">Algunas apps, como Instagram, solo reciben la imagen. Ahí pega el texto.</p></div>`);
+  $("#copiarTexto").onclick = async () => { try { await navigator.clipboard.writeText(texto); avisar("Texto copiado"); } catch { prompt("Copia este texto:", texto); } };
   $("#bajarImg").onclick = () => descargar(blob, f.name);
-  if (puede) $("#enviarImg").onclick = () => navigator.share({ files: [f] }).catch(e => { if (e.name !== "AbortError") avisar("No se pudo compartir. Prueba con Descargar."); });
+  if (puede) $("#enviarImg").onclick = () => navigator.share({ files: [f], text: texto }).catch(e => { if (e.name !== "AbortError") avisar("No se pudo compartir. Prueba con Descargar."); });
 }
 
 /* ---------- Acciones ---------- */
@@ -668,7 +687,7 @@ const ACCIONES = {
     E.extras = si ? [...E.extras, id] : E.extras.filter(x => x !== id); guardar(); b.setAttribute("aria-checked", si);
   },
   votar(b) {
-    if (votando) return; votando = true;
+    if (votando) return; votando = true; pausarSonido();
     b.closest(".carta").classList.add("gana");
     document.querySelectorAll(".carta").forEach(c => c.classList.contains("gana") || c.classList.add("pierde"));
     E.torneo.votos.push(+b.dataset.v); const j = jugar(E.torneo);
