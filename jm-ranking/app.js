@@ -1,7 +1,7 @@
 "use strict";
 /* JM Ranking. Las canciones viven en canciones.json; aquí solo se guarda el orden de cada persona (localStorage). */
 
-const VERSION = "1228.05";    // al publicar, cambiarla también en index.html y sw.js (?v=)
+const VERSION = "1228.06";    // al publicar, cambiarla también en index.html y sw.js (?v=)
 const CLAVE = "jmranking:v1";
 const $ = s => document.querySelector(s);
 const vista = $("#vista"), hoja = $("#hoja"), cuerpo = $("#hojaCuerpo");
@@ -652,6 +652,8 @@ async function imagen(k) {
   return aBlob(L.cv);
 }
 
+// Ancho y alto del cuadro completo según cuántas canciones compiten
+const medidaCompleto = n => [(Math.log2(n) + 1) * 290 + 70, Math.max(1350, 390 + n * 76)];
 /* Diseños del torneo. Para agregar otro: una función más y su nombre en esta lista. */
 const DISENOS = {
   campeona: ["Campeona", async j => {
@@ -708,7 +710,7 @@ const DISENOS = {
   final: ["Cuadro final", j => llaves(j.columnas.slice(-4), "Fase final", 1080, 1350, j.tercer)],
   completo: ["Cuadro completo", j => {
     const n = j.columnas[0].length;
-    return llaves(j.columnas, `Torneo de ${n} canciones`, j.columnas.length * 290 + 70, Math.max(1350, 390 + n * 76), j.tercer);
+    return llaves(j.columnas, `Torneo de ${n} canciones`, ...medidaCompleto(n), j.tercer);
   }],
 };
 function titulo(L, s, m) {
@@ -755,21 +757,29 @@ async function compartir(k) {
   const torneo = k.startsWith("torneo") && partida(k), yo = ++turno, d = torneo && !torneo.hist ? "campeona" : disenoElegido; claveCompartida = k;
   const elegir = torneo?.hist ? `<div class="disenos" role="group" aria-label="Diseño de la imagen">${Object.entries(DISENOS).map(([id, [n]]) => `<button class="chico" data-a="diseno" data-id="${id}" aria-pressed="${id === d}">${n}</button>`).join("")}</div>` : "";
   const cab = `<div class="cab"><div><h2>Compartir</h2></div>${cerrarBtn}</div>${elegir}`;
-  const mostrar = html => abrir(cab + html);
-  mostrar('<div class="marcoPrevia"><p class="cargando">Creando imagen…</p></div>');
-  let blob; try { blob = torneo ? await aBlob(await DISENOS[d][1](torneo)) : await imagen(k); if (!blob) throw new Error("sin imagen"); }
-  catch (e) { console.error(e); if (yo === turno && hoja.open) mostrar("<p>No se pudo crear la imagen. Cierra y vuelve a intentarlo.</p>"); return; }
-  if (yo !== turno || !hoja.open) return;
-  const f = new File([blob], torneo ? `mi-torneo-${d}.png` : "mi-jm-ranking.png", { type: "image/png" }), puede = navigator.canShare?.({ files: [f] }), texto = textoCompartir(k);
-  URL.revokeObjectURL(urlPrevia); urlPrevia = URL.createObjectURL(blob);
-  mostrar(`<div class="marcoPrevia"><img class="previa" src="${urlPrevia}" alt="Imagen con ${torneo ? "tu torneo: " + DISENOS[d][0] : "tu ranking"}"></div>
+  // La hoja se arma completa desde el inicio, con un esqueleto del tamaño exacto de la imagen: al llegar solo se cambia, sin mover nada
+  const n = torneo?.hist ? torneo.columnas[0].length : 0, [W, H] = d === "completo" && torneo ? medidaCompleto(n) : [1080, 1350];
+  const archivo = b => new File([b], torneo ? `mi-torneo-${d}.png` : "mi-jm-ranking.png", { type: "image/png" });
+  const puede = navigator.canShare?.({ files: [archivo(new Blob(["x"]))] }), texto = textoCompartir(k), baja = hoja.open ? hoja.scrollTop : 0;
+  abrir(`${cab}<div class="marcoPrevia" style="--razon:${W / H}" aria-busy="true"><div class="previa esqueleto" role="status" aria-label="Creando imagen"></div></div>
     ${d === "completo" && torneo ? '<p class="suave nota">Tiene todos los duelos. Se lee mejor al ampliarla.</p>' : ""}
-    <div class="${puede ? "par" : "bloque"}"><button class="btn ${puede ? "" : "fuerte ancho"}" id="bajarImg">Descargar</button>${puede ? '<button class="btn fuerte" id="enviarImg">Compartir</button>' : ""}</div>
+    <div class="${puede ? "par" : "bloque"}"><button class="btn ${puede ? "" : "fuerte ancho"}" id="bajarImg" disabled>Descargar</button>${puede ? '<button class="btn fuerte" id="enviarImg" disabled>Compartir</button>' : ""}</div>
     <div class="bloque"><b>Texto para acompañarla</b><p class="textoCompartir">${esc(texto)}</p><button class="btn ancho" id="copiarTexto">Copiar texto</button>
       <p class="suave nota">Algunas apps, como Instagram, solo reciben la imagen. Ahí pega el texto.</p></div>`);
+  hoja.scrollTop = baja;
   $("#copiarTexto").onclick = async () => { try { await navigator.clipboard.writeText(texto); avisar("Texto copiado"); } catch { prompt("Copia este texto:", texto); } };
-  $("#bajarImg").onclick = () => descargar(blob, f.name);
-  if (puede) $("#enviarImg").onclick = () => navigator.share({ files: [f], text: texto }).catch(e => { if (e.name !== "AbortError") avisar("No se pudo compartir. Prueba con Descargar."); });
+  const marco = $(".marcoPrevia"), im = new Image(), vigente = () => yo === turno && hoja.open && marco.isConnected; let blob;
+  try {
+    blob = torneo ? await aBlob(await DISENOS[d][1](torneo)) : await imagen(k); if (!blob) throw new Error("sin imagen");
+    if (!vigente()) return;
+    URL.revokeObjectURL(urlPrevia); im.src = urlPrevia = URL.createObjectURL(blob);
+    im.className = "previa"; im.alt = `Imagen con ${torneo ? "tu torneo: " + DISENOS[d][0] : "tu ranking"}`; await im.decode().catch(() => {});
+  } catch (e) { console.error(e); if (vigente()) marco.innerHTML = "<p>No se pudo crear la imagen. Cierra y vuelve a intentarlo.</p>"; return; }
+  if (!vigente()) return;
+  marco.replaceChildren(im); marco.removeAttribute("aria-busy");
+  const f = archivo(blob), bajar = $("#bajarImg"), enviar = $("#enviarImg");
+  bajar.disabled = false; bajar.onclick = () => descargar(blob, f.name);
+  if (enviar) { enviar.disabled = false; enviar.onclick = () => navigator.share({ files: [f], text: texto }).catch(e => { if (e.name !== "AbortError") avisar("No se pudo compartir. Prueba con Descargar."); }); }
 }
 
 /* ---------- Tutorial animado (botón ?) ---------- */

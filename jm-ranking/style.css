@@ -224,8 +224,10 @@ dialog .par, dialog .bloque { margin-top: 18px; }
 .mover { display: flex; align-items: center; gap: 8px; margin-top: 10px; }
 .mover .btn { padding: 0 14px; }
 .mover input { width: 72px; min-height: 48px; text-align: center; border-radius: 12px; border: 1px solid var(--linea); background: var(--fondo); font-weight: 600; margin-left: auto; }
-.previa { width: auto; max-width: 100%; max-height: 52dvh; display: block; margin: 0 auto; border-radius: 12px; }
-.marcoPrevia { min-height: 40dvh; display: grid; place-items: center; }
+.previa { aspect-ratio: var(--razon); width: min(100%, 52dvh * var(--razon)); height: auto; display: block; border-radius: 12px; }
+.marcoPrevia { display: grid; justify-items: center; }
+.esqueleto { background: linear-gradient(100deg, var(--panel2) 35%, #3b3645 50%, var(--panel2) 65%) 100% 0 / 300% 100%; animation: brillo 1.3s linear infinite; }
+@keyframes brillo { to { background-position: 0 0; } }
 .disenos { display: flex; flex-wrap: wrap; gap: 8px; margin: 0 0 14px; }
 .disenos .chico { flex: 1 0 auto; justify-content: center; background: var(--panel2); }
 .disenos .chico[aria-pressed=true] { background: var(--acento); color: var(--sobre-acento); font-weight: 600; }
