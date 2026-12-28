@@ -182,6 +182,8 @@
 
         const card = document.createElement("a");
         card.href = `./${folder.name}/`;
+        card.target = "_blank"; // cada app abre en otra pestaña
+        card.rel = "noopener noreferrer";
 
         card.className = `
           glass flex flex-col items-center justify-center

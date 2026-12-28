@@ -1,4 +1,4 @@
-const CACHE_NAME = "jnv-apps-v1";
+const CACHE_NAME = "jnv-apps-v2";
 
 const urlsToCache = [
   "./",
@@ -9,9 +9,19 @@ const urlsToCache = [
 ];
 
 self.addEventListener("install", event => {
+  self.skipWaiting();
   event.waitUntil(
     caches.open(CACHE_NAME)
       .then(cache => cache.addAll(urlsToCache))
+  );
+});
+
+// Borra la copia anterior del menú para que se vea la versión nueva
+self.addEventListener("activate", event => {
+  event.waitUntil(
+    caches.keys()
+      .then(keys => Promise.all(keys.filter(k => k.startsWith("jnv-apps-") && k !== CACHE_NAME).map(k => caches.delete(k))))
+      .then(() => self.clients.claim())
   );
 });
 

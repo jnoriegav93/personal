@@ -1,7 +1,7 @@
 "use strict";
 /* JM Ranking. Las canciones viven en canciones.json; aquí solo se guarda el orden de cada persona (localStorage). */
 
-const VERSION = "1227.19";    // al publicar, cambiarla también en index.html y sw.js (?v=)
+const VERSION = "1227.20";    // al publicar, cambiarla también en index.html y sw.js (?v=)
 const CLAVE = "jmranking:v1";
 const $ = s => document.querySelector(s);
 const vista = $("#vista"), hoja = $("#hoja"), cuerpo = $("#hojaCuerpo");
@@ -310,7 +310,7 @@ function ajustes() {
   abrir(`<div class="cab"><div><h2>Respaldo y ajustes</h2></div>${cerrarBtn}</div>
     <p class="suave">Tu ranking vive solo en este navegador. Si borras sus datos o cambias de teléfono, se pierde, así que guarda una copia.</p>
     <div class="par"><button class="btn" data-a="exportar">Guardar copia</button><button class="btn" data-a="importar">Cargar copia</button></div>
-    <div class="bloque pila"><button class="btn ancho" data-a="borrar">Borrar todo y empezar de cero</button><a class="btn ancho" href="../">Ver mis otras aplicaciones</a></div>
+    <div class="bloque pila"><button class="btn ancho" data-a="borrar">Borrar todo y empezar de cero</button></div>
     <p class="bloque suave">Página de un fan, hecha solo por diversión. No es oficial ni tiene relación con ${esc(artista)} o su disquera. Las portadas y la música vienen de Spotify y YouTube, y pertenecen a sus dueños.<br><br>Versión ${VERSION}</p>`);
 }
 function perfil() {
