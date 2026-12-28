@@ -108,7 +108,7 @@
         {"id": "querido-hombre-piedra", "nro": 12, "nombre": "Hombre Piedra", "duracion": "3:11", "spotify": "https://open.spotify.com/track/3AALNegZPczaTXXG0RBmPs", "youtube": ""},
         {"id": "querido-a-pesar-de-mi", "nro": 13, "nombre": "A Pesar de Mí", "duracion": "4:15", "spotify": "https://open.spotify.com/track/4HrPy4Bf1Lr4GmHu9u1uTk", "youtube": ""}
       ] },
-    { "id": "carmesi-deluxe", "nombre": "Carmesí (extras Deluxe)", "anio": null, "tipo": "extra", "color": "#7c1733", "motivo": "anillos", "rankeable": false,
+    { "id": "carmesi-deluxe", "spotify": "https://open.spotify.com/album/4SqsCH6CT2tXwp19wtgOSQ", "portada": "https://i.scdn.co/image/ab67616d0000b273a59d5333ecb0c104538219be", "nombre": "Carmesí (extras Deluxe)", "anio": null, "tipo": "extra", "color": "#7c1733", "motivo": "anillos", "rankeable": false,
       "canciones": [
         {"id": "carmesi-deluxe-conversaciones-sobre-anatomia", "nro": 14, "nombre": "Conversaciones Sobre Anatomía", "duracion": "4:17", "spotify": "https://open.spotify.com/track/108bOEfqKFDODpBvrdG0BP", "youtube": ""},
         {"id": "carmesi-deluxe-solo-un-momento", "nro": 15, "nombre": "Sólo un Momento", "duracion": "4:20", "spotify": "https://open.spotify.com/track/7EA1mnulAXK21yJfq8bhYG", "youtube": ""},
