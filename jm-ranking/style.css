@@ -108,7 +108,7 @@ body.arrastrando { -webkit-user-select: none; user-select: none; }
 .portada h1 { padding-right: 132px; overflow-wrap: anywhere; }
 .oir { width: 44px; height: 44px; flex: none; display: grid; place-items: center; border-radius: 50%; background: var(--c); color: var(--t); box-shadow: inset 0 0 0 1px #ffffff2e; margin-right: 11px; }
 .oir:active { transform: scale(.93); }
-.carta .oir { position: absolute; right: 10px; top: 10px; margin: 0; background: var(--t); color: var(--c); }
+.carta .oir { position: absolute; right: 10px; bottom: 10px; margin: 0; background: var(--t); color: var(--c); }
 #sonido { position: fixed; z-index: 5; left: 50%; bottom: var(--nav); transform: translateX(-50%); transition: transform .22s ease; width: 100%; max-width: 600px; padding: 8px 4px 8px 10px; display: flex; align-items: center; background: var(--panel); border-top: 1px solid var(--linea); }
 #sonido[hidden] { display: none; }
 #marco { flex: 1; min-width: 0; height: 80px; }
@@ -145,11 +145,12 @@ body.con-sonido { padding-bottom: calc(var(--nav) + 110px); }
 .ronda span { color: var(--suave); font-size: 14px; white-space: nowrap; }
 .duelo { display: grid; gap: 10px; position: relative; }
 .carta { position: relative; background: var(--c); color: var(--t); border-radius: 18px; overflow: hidden; box-shadow: inset 0 0 0 1px #ffffff1c; transition: transform .28s, opacity .28s; }
-.carta > svg { position: absolute; right: -20px; top: 0; height: 100%; width: auto; aspect-ratio: 1; opacity: .3; stroke-width: 3; pointer-events: none; }
-.elegir { position: relative; display: flex; flex-direction: column; justify-content: flex-end; width: 100%; height: clamp(150px, 25dvh, 230px); padding: 18px 70px 18px 18px; text-align: left; }
+.elegir { --alto: clamp(150px, 25dvh, 230px); display: flex; align-items: center; gap: 14px; width: 100%; height: var(--alto); padding: 12px; text-align: left; }
+.elegir .cara { width: min(39%, calc(var(--alto) - 24px)); border-radius: 10px; }
+.elegir .texto { flex: 1; min-width: 0; align-self: stretch; display: flex; flex-direction: column; justify-content: space-between; padding: 4px 0; }
 .elegir:focus-visible { outline-offset: -5px; outline-color: currentColor; }
-.elegir .gran { font-size: 33px; overflow-wrap: anywhere; }
-.elegir small { margin-top: 6px; font-size: 14px; }
+.elegir .gran { font-size: clamp(20px, 7vw, 32px); overflow-wrap: anywhere; }
+.elegir small { font-size: 14px; line-height: 1.2; padding-right: 48px; }
 .carta .redondo { position: absolute; right: 10px; bottom: 10px; color: inherit; }
 .duelo .gana { transform: scale(1.025); z-index: 1; }
 .duelo .pierde { opacity: .25; transform: scale(.95); }
@@ -233,15 +234,15 @@ dialog .par, dialog .bloque { margin-top: 18px; }
 @keyframes ve { 0%, 24% { opacity: 1; } 26%, 92% { opacity: 0; } 96%, 100% { opacity: 1; } }
 @keyframes oye { 0%, 24% { opacity: 0; } 28%, 90% { opacity: 1; } 96%, 100% { opacity: 0; } }
 @keyframes toca { 0% { opacity: 0; transform: translate(26px, 34px); } 16% { opacity: 1; transform: none; } 22% { opacity: 1; transform: scale(.78); } 28% { opacity: 1; transform: none; } 38%, 100% { opacity: 0; transform: translate(20px, 26px); } }
-.col { position: absolute; left: 16px; width: 52px; height: 52px; border-radius: 9px; background: var(--c); color: var(--t); overflow: hidden; box-shadow: inset 0 0 0 1px #ffffff1c; }
-.col svg { width: 100%; height: 100%; stroke-width: 3; }
+.col { position: absolute; left: 16px; width: 52px; }
 .c1 { top: 18px; } .c2 { top: 80px; } .c3 { top: 142px; }
 .e3 .f { left: 84px; animation-name: llega; } .e3 .f2 { animation-name: llega2; } .e3 .f3 { animation-name: llega3; }
 @keyframes llega { 0%, 8% { opacity: 0; transform: translateX(-60px) scale(.8); } 20%, 92% { opacity: 1; transform: none; } 98%, 100% { opacity: 0; } }
 @keyframes llega2 { 0%, 24% { opacity: 0; transform: translateX(-60px) scale(.8); } 36%, 92% { opacity: 1; transform: none; } 98%, 100% { opacity: 0; } }
 @keyframes llega3 { 0%, 40% { opacity: 0; transform: translateX(-60px) scale(.8); } 52%, 92% { opacity: 1; transform: none; } 98%, 100% { opacity: 0; } }
-.escena .carta { position: absolute; left: 14px; right: 14px; height: 87px; padding: 0 18px; display: flex; align-items: center; transition: none; }
-.escena .gran { position: relative; font-size: 27px; }
+.escena .carta { position: absolute; left: 14px; right: 14px; height: 87px; padding: 0 12px; gap: 14px; display: flex; align-items: center; transition: none; }
+.escena .carta .cara { width: 64px; }
+.escena .gran { position: relative; font-size: 24px; }
 .k1 { top: 14px; animation-name: gana; } .k2 { top: 111px; animation-name: cae; }
 .e4 .dedo { right: 60px; top: 42px; animation-name: toca; }
 @keyframes gana { 0%, 24% { transform: none; } 34%, 88% { transform: scale(1.03); box-shadow: 0 0 0 3px var(--acento); } 97%, 100% { transform: none; } }

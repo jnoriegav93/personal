@@ -1,7 +1,7 @@
 "use strict";
 /* JM Ranking. Las canciones viven en canciones.json; aquí solo se guarda el orden de cada persona (localStorage). */
 
-const VERSION = "1228.00";    // al publicar, cambiarla también en index.html y sw.js (?v=)
+const VERSION = "1228.01";    // al publicar, cambiarla también en index.html y sw.js (?v=)
 const CLAVE = "jmranking:v1";
 const $ = s => document.querySelector(s);
 const vista = $("#vista"), hoja = $("#hoja"), cuerpo = $("#hojaCuerpo");
@@ -523,7 +523,7 @@ function inicioTorneo() {
 }
 function carta(id, v) {
   const c = CANCION.get(id);
-  return `<div class="carta" ${tono(c.album)}>${motivo(c.album)}<button class="elegir" data-a="votar" data-v="${v}"><span class="gran">${esc(c.nombre)}</span><small>${esc(c.album.nombre)}</small></button>${botonOir(c)}</div>`;
+  return `<div class="carta" ${tono(c.album)}><button class="elegir" data-a="votar" data-v="${v}">${cara(c.album)}<span class="texto"><span class="gran">${esc(c.nombre)}</span><small>${esc(c.album.nombre)}</small></span></button>${botonOir(c)}</div>`;
 }
 const duelo = j => `<div class="ronda" style="padding-top:10px"><h1 style="font-size:32px">${nombreRonda(j.ronda)}</h1><span>${j.de > 1 ? `Duelo ${j.n} de ${j.de}` : j.ronda === 3 ? "Falta la final" : "Último duelo"}</span></div>
   <div class="avance" role="progressbar" aria-valuemin="0" aria-valuemax="${j.todos}" aria-valuenow="${j.hechos}" aria-label="Avance del torneo"><i style="width:${j.hechos / j.todos * 100}%"></i></div>
@@ -754,9 +754,9 @@ const PASOS = [
   ["Escucha mientras decides", "Toca ▶ para oír un fragmento oficial de Spotify sin salir de la app. Tócalo otra vez para pausarlo.",
     (a, c) => `<div class="f f1"><span class="oir" ${tono(a[0])}><em>${I.play}</em><em>${I.pausa}</em></span><b>${esc(c[0].nombre)}</b></div><div class="onda">${serie(14, i => `<i style="animation-delay:-${(i * 37 % 10) / 10}s"></i>`)}</div><i class="dedo"></i>`],
   ["Junta todo en Discos y Total", "En Discos ordenas los álbumes. En Total se arma tu lista completa con lo que ya elegiste, y la ajustas a tu gusto.",
-    (a, c) => [0, 1, 2].map(i => `<div class="col c${i + 1}" ${tono(a[i])}>${motivo(a[i])}</div>`).join("") + [0, 1, 2].map(i => `<div class="f f${i + 1}"><i class="num">${i + 1}</i><b>${esc(a[i].canciones[0].nombre)}</b></div>`).join("")],
+    (a, c) => [0, 1, 2].map(i => `<div class="col c${i + 1}">${cara(a[i])}</div>`).join("") + [0, 1, 2].map(i => `<div class="f f${i + 1}"><i class="num">${i + 1}</i><b>${esc(a[i].canciones[0].nombre)}</b></div>`).join("")],
   ["Juega el torneo", "Salen dos canciones y eliges una. Antes de la final se define el mejor tercero, y al terminar tienes tu podio del 1 al 4.",
-    (a, c) => [0, 1].map(i => `<div class="carta k${i + 1}" ${tono(a[i + 4])}>${motivo(a[i + 4])}<b class="gran">${esc(a[i + 4].canciones[0].nombre)}</b></div>`).join("") + '<i class="dedo"></i>'],
+    (a, c) => [0, 1].map(i => `<div class="carta k${i + 1}" ${tono(a[i + 4])}>${cara(a[i + 4])}<b class="gran">${esc(a[i + 4].canciones[0].nombre)}</b></div>`).join("") + '<i class="dedo"></i>'],
   ["Comparte tus resultados", "Cada ranking y cada torneo se vuelve una imagen con las portadas. Los torneos tienen cinco diseños, y puedes volver a los anteriores cuando quieras.",
     (a, c) => `<div class="hojita" ${tono(a[0])}>${motivo(a[0])}<b class="gran">Mi Top</b><i></i><i></i><i></i></div><div class="sube">${I.compartir}</div><span class="globo g1">¿Y el tuyo?</span><span class="globo g2">¡La mía!</span>`],
 ];
