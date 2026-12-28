@@ -34,11 +34,14 @@ function leerCambio(t) {
 let tabCambio = "rep";
 function verTab(t) {
   tabCambio = t;
-  document.querySelectorAll("#tabsCambio button").forEach(b => b.setAttribute("aria-pressed", b.dataset.t === t));
+  const l = [...document.querySelectorAll("#tabsCambio button")], i = l.findIndex(b => b.dataset.t === t), antes = l.findIndex(b => b.getAttribute("aria-pressed") === "true");
+  l.forEach(b => b.setAttribute("aria-pressed", b.dataset.t === t));
   for (const x of ["rep", "qr", "sol"]) $("c-" + x).hidden = x !== t;
+  if (i !== antes) entrar($("c-" + t), i - antes);
   if (t === "qr") pintarQR();
 }
 document.querySelectorAll("#tabsCambio button").forEach(b => b.onclick = () => verTab(b.dataset.t));
+const porAtender = s => (s.dir === "rec" && s.estado === "pendiente") || s.estado === "aceptada";
 const vacio = t => crear("p", { className: "glass tarjeta", textContent: t });
 function pintarCambiar() {
   $("repAlbumes").replaceChildren(...(bd.albumes.length ? bd.albumes.map(a => {
@@ -53,10 +56,10 @@ function pintarCambiar() {
         boton("Código QR", () => { seleccionar(a); verTab("qr"); })));
     return d;
   }) : [vacio("Agrega un álbum en Inicio para empezar.")]));
-  const sol = bd.solicitudes ?? [], porVer = sol.filter(s => s.dir === "rec" && s.estado === "pendiente").length;
-  $("nSol").hidden = $("puntoSol").hidden = !porVer; $("nSol").textContent = porVer;
+  const sol = bd.solicitudes ?? [], porVer = sol.filter(porAtender).length;
+  $("nSol").hidden = !porVer; $("nSol").textContent = porVer; pintarGlobos();
   const fecha = t => new Date(t).toLocaleDateString("es", { day: "numeric", month: "short" });
-  const E = { pendiente: ["t-falta", "Pendiente"], aceptada: ["t-ok", "Aceptada"], rechazada: ["t-error", "Rechazada"] };
+  const E = { pendiente: ["t-falta", "Pendiente"], aceptada: ["t-falta", "Por validar"], hecha: ["t-ok", "Completada"], rechazada: ["t-error", "Rechazada"] };
   $("solLista").replaceChildren(...(sol.length ? sol.map(s => {
     const [c, t] = E[s.estado], b = crear("button", { className: "glass sol" }, crear("div", { className: "inicial", textContent: s.nombre.charAt(0).toUpperCase() }),
       crear("div", {}, crear("strong", { textContent: s.dir === "rec" ? `${s.nombre} te propone un cambio` : `Tu propuesta a ${s.nombre}` }), crear("small", { textContent: `${nombreReal(s.album)}. Recibes ${s.recibo.length}, entregas ${s.doy.length}. ${fecha(s.t)}` })), crear("em", { className: c, textContent: t }));
@@ -71,17 +74,20 @@ const script = src => new Promise((ok, mal) => { if (document.querySelector(`scr
 async function pintarQR() {
   const a = album(), bien = !!a?.total;
   $("qrNombre").textContent = miNombre(); $("qrAlbum").textContent = a?.nombre ?? "Sin álbum seleccionado";
-  $("qrSinTotal").hidden = bien; $("qrMio").hidden = !bien; $("btnEnlace").disabled = !bien;
+  $("qrSinTotal").hidden = bien; $("qrMio").hidden = !bien; $("btnEnlace").disabled = !bien; $("btnQrGrande").hidden = !bien;
   if (!bien || $("vCambiar").hidden) return;
   try {
     await script("lib/qrcode.js");
     const q = qrcode(0, "L"); q.addData(enlaceCambio()); q.make();
-    const n = q.getModuleCount(), c = $("qrMio"), e = Math.max(4, Math.floor(900 / (n + 8))), x = c.getContext("2d");
+    const n = q.getModuleCount(); for (const c of [$("qrMio"), $("qrGrande")]) { const e = Math.max(4, Math.floor(900 / (n + 8))), x = c.getContext("2d");
     c.width = c.height = (n + 8) * e; x.fillStyle = "#fff"; x.fillRect(0, 0, c.width, c.height); x.fillStyle = "#000";
-    for (let i = 0; i < n; i++) for (let j = 0; j < n; j++) if (q.isDark(i, j)) x.fillRect((j + 4) * e, (i + 4) * e, e, e);
+    for (let i = 0; i < n; i++) for (let j = 0; j < n; j++) if (q.isDark(i, j)) x.fillRect((j + 4) * e, (i + 4) * e, e, e); }
   } catch (err) { console.error(err); avisar(err.message); }
 }
 async function copiar(t) { try { await navigator.clipboard.writeText(t); avisar("Copiado. Ya puedes pegarlo en WhatsApp", "ok"); } catch { avisar("No se pudo copiar. Usa el botón de WhatsApp"); } }
+
+$("btnQrGrande").onclick = () => { $("qNombre").textContent = miNombre(); $("qAlbum").textContent = album().nombre; $("dQR").showModal(); };
+$("btnGuiaCambio").onclick = $("btnAyudaCambio").onclick = () => Tutorial.abrir("cambio");
 
 /* ---------- Enviar un enlace ---------- */
 const whatsapp = t => window.open("https://wa.me/?text=" + enc(t), "_blank", "noopener");
@@ -131,7 +137,7 @@ function comparar(d) {
   if (!a) return avisar(`No tienes el álbum "${nombre}". Agrégalo en Inicio y abre el enlace otra vez`);
   seleccionar(a);
   const validas = a.total ? new Set(esperados(a)) : d.lista;
-  const recibir = d.rep.filter(c => validas.has(c) && !cantidad(c)), dar = repetidas(a).map(x => x.c).filter(c => d.lista.has(c) && !d.tengo.has(c));
+  const recibir = d.rep.filter(c => validas.has(c) && !cantidad(c) && !enLista(c)), dar = repetidas(a).map(x => x.c).filter(c => d.lista.has(c) && !d.tengo.has(c));
   const m = Math.min(recibir.length, dar.length);
   cambio = { recibo: new Set(m ? recibir.slice(0, m) : recibir), doy: new Set(dar.slice(0, m)), persona: d.persona || "Otra persona" };
   verCambio("res"); if (!$("dCambio").open) $("dCambio").showModal();
@@ -149,16 +155,16 @@ function mirarCambio() {
   $("kNR").textContent = r; $("kND").textContent = d; $("kAplicar").disabled = $("kSolicitar").disabled = nada;
   poner($("kResumen"), nada ? "Falta elegir figuras para cambiar" : r === d ? `Cambio parejo: ${r} por ${d}` : `Recibes ${r} y entregas ${d}`, nada ? "falta" : "ok");
 }
+// Lo entregado sale de la biblioteca; lo recibido espera en la lista por guardar.
 function aplicarCambio(a, recibo, doy, nombre) {
-  let n = 0;
-  for (const c of recibo) { if (!a.inventario[c]) n++; a.inventario[c] = (a.inventario[c] ?? 0) + 1; }
+  a.temporal = [...recibo.map(c => ({ c, n: 1, id: nuevoId(), de: nombre })), ...(a.temporal ?? [])];
   for (const c of doy) if (a.inventario[c] && --a.inventario[c] <= 0) delete a.inventario[c];
-  anotar(n, recibo.length - n, a);
   (bd.cambios ??= []).unshift({ t: Date.now(), nombre, album: nombreAlbum(a), recibo, doy }); bd.cambios.length = Math.min(bd.cambios.length, 200);
 }
+const avisoCambio = (r, d) => `Intercambio registrado. ${r ? `${r} por guardar en Biblioteca` : "No recibiste figuras"}, ${d} entregadas`;
 $("kAplicar").onclick = () => {
   aplicarCambio(album(), [...cambio.recibo], [...cambio.doy], cambio.persona);
-  guardar(); limpiarResultado(); pintar(); $("dCambio").close(); avisar(`Intercambio registrado: recibiste ${cambio.recibo.size} y entregaste ${cambio.doy.size}`, "ok");
+  guardar(); limpiarResultado(); pintar(); $("dCambio").close(); avisar(avisoCambio(cambio.recibo.size, cambio.doy.size), "ok");
 };
 // La solicitud se escribe desde el punto de vista de quien la recibe.
 const enlaceSolicitud = s => `${base()}#solicitud=` + ["1", s.id, enc(miNombre()), enc(s.album), s.doy.join("."), s.recibo.join(".")].join("~");
@@ -166,7 +172,7 @@ const mensajeSolicitud = s => `Te propongo un cambio de ${nombreReal(s.album)}.\
 $("kSolicitar").onclick = () => {
   const s = { id: nuevoId(), dir: "env", nombre: cambio.persona, album: nombreAlbum(album()), recibo: [...cambio.recibo], doy: [...cambio.doy], estado: "pendiente", t: Date.now() };
   (bd.solicitudes ??= []).unshift(s); guardar(); $("dCambio").close(); irA("Cambiar"); verTab("sol"); pintarCambiar();
-  ofrecerEnlace("Enviar solicitud", "Mándale este mensaje. Cuando responda, te llegará otro enlace: ábrelo para actualizar tu biblioteca.", mensajeSolicitud(s));
+  ofrecerEnlace("Enviar solicitud", "Mándale este mensaje. Cuando responda, te llegará otro enlace: ábrelo para continuar.", mensajeSolicitud(s));
 };
 
 /* ---------- Recibir solicitudes y respuestas ---------- */
@@ -193,34 +199,50 @@ function procesarEnlace(t) {
     if (s.estado !== "pendiente") { verSolicitud(s); return avisar("Esa respuesta ya estaba registrada", "falta"); }
     s.nombre = texto(n ?? "", 30) || s.nombre;
     if (r === "a") {
-      const a = buscarAlbum(s.album); if (!a) return avisar(`No tienes el álbum "${nombreReal(s.album)}"`);
-      s.estado = "aceptada"; aplicarCambio(a, s.recibo, s.doy, s.nombre);
+      if (!buscarAlbum(s.album)) return avisar(`No tienes el álbum "${nombreReal(s.album)}"`);
+      s.estado = "aceptada";
     } else s.estado = "rechazada";
     guardar(); limpiarResultado(); pintar(); verSolicitud(s);
-    avisar(r === "a" ? `${s.nombre} aceptó. Tu biblioteca ya está actualizada` : `${s.nombre} rechazó el cambio`, r === "a" ? "ok" : "error");
+    avisar(r === "a" ? `${s.nombre} aceptó. Cuando se junten, confirma aquí lo que se cambió` : `${s.nombre} rechazó el cambio`, r === "a" ? "ok" : "error");
   } catch { avisar("Ese enlace está incompleto o dañado"); }
 }
-let viendo = null;
+let viendo = null, hecho = null;
 function verSolicitud(s) {
-  viendo = s; const a = buscarAlbum(s.album), rec = s.dir === "rec", pend = s.estado === "pendiente";
-  $("oTitulo").textContent = rec ? `${s.nombre} te propone un cambio` : `Tu propuesta a ${s.nombre}`; $("oTexto").textContent = nombreReal(s.album);
-  const f = (el, l) => $(el).replaceChildren(...(l.length ? l.map(c => crear("span", { textContent: c })) : [crear("p", { textContent: "Ninguna" })]));
-  f("oRecibo", s.recibo); f("oDoy", s.doy);
+  viendo = s; const a = buscarAlbum(s.album), rec = s.dir === "rec", pend = s.estado === "pendiente", val = s.estado === "aceptada" && !!a;
+  $("oTitulo").textContent = val ? `Validar cambio con ${s.nombre}` : rec ? `${s.nombre} te propone un cambio` : `Tu propuesta a ${s.nombre}`; $("oTexto").textContent = nombreReal(s.album);
+  hecho = { recibo: new Set(s.recibo), doy: new Set(s.doy.filter(c => a?.inventario[c] > 0)) };
+  const f = (el, l, set) => $(el).replaceChildren(...(l.length ? l.map(c => {
+    if (!val) return crear("span", { textContent: c });
+    const b = crear("button", { type: "button", textContent: c, disabled: el === "oDoy" && !(a.inventario[c] > 0) }); b.setAttribute("aria-pressed", set.has(c));
+    b.onclick = () => { set.has(c) ? set.delete(c) : set.add(c); b.setAttribute("aria-pressed", set.has(c)); mirarValidar(); }; return b;
+  }) : [crear("p", { textContent: "Ninguna" })]));
+  f("oRecibo", s.recibo, hecho.recibo); f("oDoy", s.doy, hecho.doy);
+  $("oAyuda").hidden = $("oValidar").hidden = !val;
   const sin = a && pend ? s.doy.filter(c => !(a.inventario[c] > 0)) : [], unica = a && pend ? s.doy.filter(c => a.inventario[c] === 1) : [];
-  if (!a) poner($("oEstado"), "No tienes este álbum. Agrégalo en Inicio para responder", "error");
+  if (!a) poner($("oEstado"), "No tienes este álbum. Agrégalo en Inicio para continuar", "error");
+  else if (val) mirarValidar();
   else if (sin.length) poner($("oEstado"), `Ya no tienes: ${sin.join(", ")}. No se puede aceptar`, "error");
-  else if (unica.length) poner($("oEstado"), `Cuidado: solo tienes una de ${unica.join(", ")}. Si aceptas, te quedarás sin ella`, "falta");
-  else poner($("oEstado"), { pendiente: rec ? "Falta tu respuesta" : "Falta que responda. Su respuesta llega en otro enlace", aceptada: "Aceptada. La biblioteca ya está actualizada", rechazada: "Rechazada" }[s.estado], { pendiente: "falta", aceptada: "ok", rechazada: "error" }[s.estado]);
+  else if (unica.length) poner($("oEstado"), `Cuidado: solo tienes una de ${unica.join(", ")}. Si la cambias, te quedarás sin ella`, "falta");
+  else poner($("oEstado"), { pendiente: rec ? "Falta tu respuesta" : "Falta que responda. Su respuesta llega en otro enlace", hecha: "Completada", rechazada: "Rechazada" }[s.estado], { pendiente: "falta", hecha: "ok", rechazada: "error" }[s.estado]);
   $("oAcciones").hidden = !rec || !pend; $("oAceptar").disabled = !a || sin.length > 0;
   $("oReenviar").hidden = rec ? pend : !pend; $("oReenviar").textContent = rec ? "Volver a enviar mi respuesta" : "Volver a enviar la solicitud";
   if (!$("dSolicitud").open) $("dSolicitud").showModal();
 }
-const mensajeRespuesta = s => `${s.estado === "aceptada" ? "Acepté" : "Esta vez no puedo aceptar"} tu cambio de ${nombreReal(s.album)}. Abre este enlace para registrarlo: ${base()}#respuesta=1~${s.id}~${s.estado === "aceptada" ? "a" : "r"}~${enc(miNombre())}`;
+function mirarValidar() {
+  const r = hecho.recibo.size, d = hecho.doy.size, R = viendo.recibo.length, D = viendo.doy.length, todo = r === R && d === D;
+  poner($("oEstado"), todo ? `Se cambió todo: recibes ${r} y entregas ${d}` : `Recibes ${r} de ${R} y entregas ${d} de ${D}`, todo ? "ok" : "falta");
+  $("oValidar").textContent = r + d ? "Confirmar lo que se cambió" : "No se cambió nada";
+}
+$("oValidar").onclick = () => {
+  const s = viendo, a = buscarAlbum(s.album), r = s.recibo.filter(c => hecho.recibo.has(c)), d = s.doy.filter(c => hecho.doy.has(c));
+  s.estado = "hecha"; seleccionar(a); if (r.length + d.length) aplicarCambio(a, r, d, s.nombre);
+  guardar(); limpiarResultado(); pintar(); $("dSolicitud").close(); avisar(r.length + d.length ? avisoCambio(r.length, d.length) : "Cambio cerrado sin figuras", "ok");
+};
+const mensajeRespuesta = s => `${s.estado !== "rechazada" ? "Acepté" : "Esta vez no puedo aceptar"} tu cambio de ${nombreReal(s.album)}. Abre este enlace para continuar: ${base()}#respuesta=1~${s.id}~${s.estado !== "rechazada" ? "a" : "r"}~${enc(miNombre())}`;
 function responder(si) {
-  const s = viendo, a = buscarAlbum(s.album); if (s.estado !== "pendiente") return;
-  if (si) aplicarCambio(a, s.recibo, s.doy, s.nombre);
+  const s = viendo; if (s.estado !== "pendiente") return;
   s.estado = si ? "aceptada" : "rechazada"; guardar(); limpiarResultado(); pintar(); $("dSolicitud").close();
-  ofrecerEnlace("Avísale", si ? "Tu biblioteca ya está actualizada. Envíale la respuesta para que se actualice también la suya." : "Envíale la respuesta para que lo sepa.", mensajeRespuesta(s));
+  ofrecerEnlace("Avísale", si ? "Envíale la respuesta. Cuando se junten, confirma en Solicitudes lo que se cambió de verdad." : "Envíale la respuesta para que lo sepa.", mensajeRespuesta(s));
 }
 $("oAceptar").onclick = () => responder(true);
 $("oRechazar").onclick = () => responder(false);

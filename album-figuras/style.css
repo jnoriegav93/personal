@@ -56,12 +56,12 @@ video,#capa{position:absolute;inset:0;width:100%;height:100%;object-fit:cover}
 .inicio{position:absolute;inset:0;display:flex;flex-direction:column;justify-content:center;gap:6px;padding:20px;background:#0a1030e6;overflow:auto}
 .formas{display:flex;gap:6px}
 .formas button{flex:1;display:flex;align-items:center;justify-content:center;gap:7px;padding:0 6px;font-size:.84rem;min-height:44px}
-.formas button[aria-pressed=true]{background:var(--sel);color:var(--selt);border-color:var(--sel);font-weight:600}
+.formas button[aria-pressed=true]{background:none;color:var(--selt);border-color:transparent;font-weight:600}
 .formas i{border:2px solid currentColor;border-radius:3px;flex:none}
 .f-v{width:12px;height:17px}.f-h{width:17px;height:12px}.f-c{width:14px;height:14px}
 .camara .formas{position:absolute;inset:10px 10px auto}
 .camara .formas button,.barra button:not(.principal){background-color:#0a1030b8}
-.camara .formas button[aria-pressed=true],.barra button[aria-pressed=true]{background:#fff;color:#10162f}
+.camara .formas button[aria-pressed=true]{background:none;color:#10162f}.barra button[aria-pressed=true]{background:#fff;color:#10162f}
 .barra{position:absolute;inset:auto 0 10px;display:flex;justify-content:center;gap:8px}
 .captura ol,.puntos{margin:6px 0 12px;padding-left:22px;color:var(--suave)}
 .captura li,.puntos li{margin:5px 0}
@@ -153,11 +153,11 @@ nav button{padding:0 4px;font-size:.93rem}
 #mNumero{font-size:1.5rem;font-weight:700;height:56px}
 #catalogo button:disabled{opacity:1;background:none;border-color:transparent;padding:0 4px}
 
-.modo{margin:12px 0 0}.cuerpo .modo button{background:var(--vidrio)}.cuerpo .modo button[aria-pressed=true]{background:var(--sel)}
+.modo{margin:12px 0 0}.cuerpo .modo button{background:var(--vidrio)}.cuerpo .modo button[aria-pressed=true]{background:none}
 .acciones{display:grid;grid-template-columns:repeat(3,1fr);gap:8px;margin:12px 0}.acciones button{padding:0 4px;font-size:.93rem}
 #hayVersion button{margin-left:auto}
 dialog .ancho{margin-top:10px}h3{font-size:1rem;margin:16px 0 6px}
-#qrMio{display:block;width:min(100%,340px);height:auto;margin:10px auto;border-radius:12px;image-rendering:pixelated}
+#qrMio{display:block;width:min(75%,255px);height:auto;margin:10px auto;border-radius:12px;image-rendering:pixelated}
 #kVideo{position:static;height:44dvh;border-radius:16px;background:#05081a}
 .fichas{display:flex;flex-wrap:wrap;gap:6px;max-height:26dvh;overflow:auto}.fichas p{margin:0}
 .fichas button{min-width:52px;padding:0 8px;font-variant-numeric:tabular-nums}.fichas button[aria-pressed=true]{background:#16a34a;border-color:var(--ok);color:#fff}
@@ -226,8 +226,7 @@ html[data-tema=claro] .glass{box-shadow:0 6px 22px #2a347022}
 /* Barra que se esconde al desplazar */
 nav{transition:transform .35s cubic-bezier(.4,0,.2,1),opacity .3s}
 nav.oculta{transform:translateY(calc(100% + 40px));opacity:0}
-nav #puntoSol,#nSol{position:absolute;top:6px;right:14px;min-width:12px;height:12px;border-radius:12px;background:#ef4444}
-#tabsCambio button{position:relative}#nSol{position:static;font:700 .75rem/20px system-ui;min-width:20px;height:20px;border:0;border-radius:20px;color:#fff;padding:0 5px}
+#tabsCambio button{position:relative}#nSol{background:#dc2626;font-style:normal;font:700 .75rem/20px system-ui;min-width:20px;height:20px;border:0;border-radius:20px;color:#fff;padding:0 5px}
 nav.escaneando .burbuja{opacity:0}nav.escaneando #btnMas{background:var(--accion);color:#fff}
 header svg{width:24px;height:24px;fill:none;stroke:currentColor;stroke-width:2.2;stroke-linecap:round;stroke-linejoin:round}#btnAtras{display:grid;place-items:center}
 .elegido{flex:1;min-width:0;display:flex;flex-direction:column}.elegido small{color:var(--suave);font-size:.8rem;line-height:1.1}
@@ -267,5 +266,56 @@ header svg{width:24px;height:24px;fill:none;stroke:currentColor;stroke-width:2.2
 .logros small{display:block;color:var(--suave);margin-top:3px}
 .logros.largo{grid-template-columns:1fr;text-align:left}.logros.largo li{display:flex;gap:12px;align-items:center;padding:10px;border:1px solid var(--borde);border-radius:16px;font-size:.95rem}.logros.largo svg{width:58px;height:58px;margin:0;flex:none}.logros.largo li>div{flex:1;min-width:0}
 .proximo{display:flex;gap:12px;align-items:center;padding:12px;margin-top:10px;border:1px solid var(--borde);border-radius:16px;background:var(--vidrio)}.proximo svg{width:58px;height:58px;flex:none;filter:grayscale(1);opacity:.6}.proximo>div{flex:1}.proximo small{color:var(--falta);font-weight:700}
-#tCerrar{position:absolute;right:26px;top:26px;z-index:1;background:var(--solido)}
 @media (prefers-reduced-motion:reduce){nav{transition:none}}
+
+/* Sin el recuadro del navegador al tocar */
+*{-webkit-tap-highlight-color:transparent}
+button,summary,.interruptor,label{touch-action:manipulation;-webkit-user-select:none;user-select:none}
+button{transition:transform .18s cubic-bezier(.3,1.5,.5,1),background-color .2s,color .25s,border-color .2s}
+button:active:not(:disabled){transform:scale(.96)}nav button[data-v]:active{transform:none}
+button:focus:not(:focus-visible){outline:none}
+/* Pestañas: el indicador se desliza como en la barra inferior */
+.formas{position:relative}.camara .formas{position:absolute}
+.formas button{position:relative;z-index:1}
+.desliza{position:absolute;z-index:0;left:0;top:0;height:100%;width:var(--w,0);transform:translateX(var(--x,0));border-radius:14px;background:var(--sel);box-shadow:0 3px 12px #0004;pointer-events:none}
+.lista .desliza{transition:transform .42s cubic-bezier(.3,1.35,.45,1),width .3s}
+.camara .desliza{background:#fff}
+.desde-der{animation:d-der .38s cubic-bezier(.2,.9,.3,1)}.desde-izq{animation:d-izq .38s cubic-bezier(.2,.9,.3,1)}
+@keyframes d-der{from{transform:translateX(46px);opacity:0}}@keyframes d-izq{from{transform:translateX(-46px);opacity:0}}
+html,body{overflow-x:clip}
+/* Ventanas */
+html.modal,html.modal body{overflow:hidden}
+dialog{overscroll-behavior:contain;overflow:auto;outline:none}
+dialog[open]:not(.hoja){animation:v-abre .3s cubic-bezier(.2,1,.3,1)}@keyframes v-abre{from{transform:translateY(26px) scale(.96);opacity:0}}
+.cerrar{position:sticky;top:0;float:right;z-index:3;margin:-4px -4px 6px 10px;background:var(--solido);width:40px;min-height:40px;height:40px;font-size:1rem}
+.hoja .cerrar{display:block;width:40px;min-height:40px;margin:-4px -4px 6px 10px;text-align:center;border-radius:50%;animation:none;padding:0}
+.plena{width:100%;max-width:none;height:100dvh;max-height:none;margin:0;border:0;border-radius:0;padding:18px max(16px,calc(50% - 320px)) calc(24px + env(safe-area-inset-bottom));background:var(--fondo)}
+.blanca{background:#fff;color:#10162f;text-align:center;display:none}.blanca[open]{display:flex;flex-direction:column;align-items:center;justify-content:center}.blanca p{color:#444}.blanca .cerrar{position:absolute;top:18px;right:18px;margin:0;background:#eef1fa;color:#10162f;border-color:#c5cbe0}
+#qrGrande{width:min(94vw,72dvh);height:auto;image-rendering:pixelated}
+/* Selector de álbum */
+.elegido{text-align:left;background:none;border:0;padding:0 34px 0 4px;min-height:44px;position:relative;justify-content:center;white-space:normal}.elegido:active{background:none}
+.elegido b{display:block;font-size:1.08rem;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}.elegido::after{content:"";position:absolute;right:12px;top:50%;width:9px;height:9px;border:solid currentColor;border-width:0 2.4px 2.4px 0;transform:translateY(-70%) rotate(45deg)}
+.buscar{display:flex;align-items:center;gap:8px;padding:0 14px;border:1px solid var(--borde);border-radius:16px;background:var(--campo);margin:12px 0;clear:both}.buscar input{flex:1;border:0;background:none;padding:0;min-height:50px;outline:none}.buscar:focus-within{border-color:var(--fuerte)}
+.buscar svg,.teja svg,.centrado .ancho svg{width:22px;height:22px;flex:none;fill:none;stroke:currentColor;stroke-width:1.8;stroke-linecap:round;stroke-linejoin:round}
+.elegir li{padding:0;border:0;background:none}.elegir button{display:flex;align-items:center;gap:12px;width:100%;padding:10px;text-align:left;border-radius:18px;white-space:normal}.elegir .activo{border:2px solid var(--ok)}.elegir .tapa{width:54px;height:67px;border-radius:9px}.elegir button span{flex:1;min-width:0}.elegir small{margin:2px 0 0}.elegir em{font-style:normal;font-weight:700;font-size:.88rem;color:var(--ok)}
+/* Botones con icono */
+.acciones.tres{grid-template-columns:repeat(3,1fr)}
+.teja{display:flex;flex-direction:column;align-items:center;justify-content:center;gap:5px;min-height:66px;padding:8px 4px;font-size:.88rem;font-weight:600;border-radius:18px}.teja svg{color:var(--rep)}
+.teja.linea{flex-direction:row;min-height:46px;padding:0 16px;gap:10px;font-size:.95rem}.menu .teja.linea{justify-content:flex-start}
+#btnGuiaCambio{width:100%;margin-top:12px}.centrado .ancho{display:flex;align-items:center;justify-content:center;gap:10px}#btnQrGrande{margin:4px auto 10px}
+.gestionar{grid-column:1/-1}.posters .gestionar{width:100%}
+/* Avisos con número */
+.globo{position:absolute;top:3px;left:calc(50% + 5px);min-width:21px;height:21px;padding:0 5px;border-radius:21px;background:#dc2626;color:#fff;font:700 .76rem/21px system-ui;text-align:center;font-variant-numeric:tabular-nums;box-shadow:0 0 0 2px var(--solido)}
+.salta{animation:g-salta .5s cubic-bezier(.3,1.8,.5,1)}@keyframes g-salta{from{transform:scale(0)}}
+#dSolicitud .fichas.ver button{min-width:52px}
+.fichas button[aria-pressed=false]{opacity:.62;text-decoration:line-through}#k-res .fichas button[aria-pressed=false]{text-decoration:none}
+/* Logros: dos por fila */
+.logros,.logros.largo{grid-template-columns:repeat(2,1fr);text-align:center}
+.logros.largo li{flex-direction:column;gap:6px;padding:14px 8px;font-size:.9rem;justify-content:flex-start}.logros.largo svg{width:78px;height:78px}.logros.largo li>div{flex:none;width:100%}
+.logros em{display:block;width:fit-content;font-style:normal;font-weight:700;font-size:.78rem;margin:4px auto 0;padding:1px 9px;border-radius:10px;background:#dc2626;color:#fff}
+@media (min-width:640px){.logros{grid-template-columns:repeat(4,1fr)}.logros.largo{grid-template-columns:repeat(3,1fr)}}
+@media (prefers-reduced-motion:reduce){.desliza,.desde-der,.desde-izq,dialog,.globo{animation:none!important;transition:none!important}}
+dialog.glass{background:var(--hoja)}
+dialog>h2{min-height:34px}dialog>h2~*,dialog .duo,dialog #k-leer video,dialog form>h2~*{clear:both}
+#dTutorial .cerrar{float:none;display:block;margin:6px 6px -46px auto}
+.leyenda{margin-top:12px}

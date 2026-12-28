@@ -27,11 +27,13 @@ function revisarLogros(s) {
   const g = bd.logros ??= {}, nuevos = LOGROS.filter(l => !g[l.id] && l.v(s) >= l.meta);
   if (nuevos.length || primeraVez) { for (const l of nuevos) g[l.id] = Date.now(); guardar(); }
   if (nuevos.length && !primeraVez && !$("splash")) setTimeout(() => avisar(nuevos.length === 1 ? `Logro obtenido: ${nuevos[0].n}` : `${nuevos.length} logros obtenidos`, "ok"), 5200);
-  primeraVez = false;
+  if (primeraVez) bd.logrosVistos = Object.keys(g); bd.logrosVistos ??= Object.keys(g); primeraVez = false;
 }
+let nuevosLogros = [];
+function verLogros() { const g = Object.keys(bd.logros ?? {}); nuevosLogros = g.filter(l => !(bd.logrosVistos ?? []).includes(l)); if (nuevosLogros.length) { bd.logrosVistos = g; guardar(); } pintarPerfil(); }
 function pintarPerfil() {
   const p = bd.perfil ??= { nombre: "", desde: Date.now() }, s = resumenPerfil(); revisarLogros(s);
-  const g = bd.logros, xp = s.distintas * 10 + s.rep * 2 + LOGROS.reduce((t, l) => t + (g[l.id] ? l.xp : 0), 0);
+  pintarGlobos(); const g = bd.logros, xp = s.distintas * 10 + s.rep * 2 + LOGROS.reduce((t, l) => t + (g[l.id] ? l.xp : 0), 0);
   let n = 1; while (xpDe(n + 1) <= xp) n++;
   const num = x => x.toLocaleString("es"), a = xpDe(n), b = xpDe(n + 1);
   $("pAvatar").textContent = miNombre().charAt(0).toUpperCase(); $("pNombre").textContent = miNombre();
@@ -41,8 +43,8 @@ function pintarPerfil() {
   $("pKpis").replaceChildren(dato(s.albumes, s.albumes === 1 ? "álbum" : "álbumes"), dato(s.distintas, "figuras distintas"), dato(s.cambios, s.cambios === 1 ? "intercambio" : "intercambios"));
   const tengo = LOGROS.filter(l => g[l.id]).sort((x, y) => g[y.id] - g[x.id]), falta = LOGROS.filter(l => !g[l.id]).sort((x, y) => y.v(s) / y.meta - x.v(s) / x.meta);
   $("lCuenta").textContent = `${tengo.length} de ${LOGROS.length}`;
-  const item = l => { const e = crear("li", { className: g[l.id] ? "" : "no" }); e.innerHTML = medalla(l); e.append(l.n); return e; };
-  $("lResumen").replaceChildren(...[...tengo, ...falta].slice(0, 6).map(item));
+  const item = l => { const e = crear("li", { className: g[l.id] ? "" : "no" }); e.innerHTML = medalla(l); e.append(l.n); if (nuevosLogros.includes(l.id)) e.append(crear("em", { textContent: "Nuevo" })); return e; };
+  $("lResumen").replaceChildren(...[...tengo, ...falta].slice(0, 4).map(item));
   const px = falta[0]; $("lProximo").replaceChildren();
   if (px) { const e = crear("div", { className: "proximo" }), v = Math.min(px.v(s), px.meta), barra = crear("div", { className: "progreso" }, crear("i")); e.innerHTML = medalla(px); barra.firstChild.style.width = `${v / px.meta * 100}%`;
     e.append(crear("div", {}, crear("small", { textContent: "Próximo logro" }), crear("div", {}, crear("strong", { textContent: px.n })), crear("div", { textContent: px.d }), crear("div", { className: "medidor" }, barra, crear("b", { textContent: `${v}/${px.meta}` })))); $("lProximo").append(e); }
@@ -50,8 +52,8 @@ function pintarPerfil() {
   $("lLista").replaceChildren(...LOGROS.filter(l => f === "todos" || (f === "tengo") === !!g[l.id]).map(l => { const e = crear("li", { className: g[l.id] ? "" : "no" }); e.innerHTML = medalla(l);
     e.append(crear("div", {}, crear("strong", { textContent: l.n }), crear("div", { textContent: l.d }), crear("small", { textContent: `${RAREZA[l.r][2]}, ${l.xp} XP. ${g[l.id] ? "✓ Obtenido" : `${Math.min(l.v(s), l.meta)} de ${l.meta}`}` }))); return e; }));
 }
-document.querySelectorAll("#lFiltro button").forEach(b => b.onclick = () => { document.querySelectorAll("#lFiltro button").forEach(x => x.setAttribute("aria-pressed", x === b)); pintarPerfil(); });
-$("btnLogros").onclick = () => { $("dLogros").showModal(); $("dLogros").scrollTop = 0; };
+document.querySelectorAll("#lFiltro button").forEach(b => b.onclick = () => { document.querySelectorAll("#lFiltro button").forEach(x => x.setAttribute("aria-pressed", x === b)); pintarPerfil(); entrar($("lLista"), 1); });
+$("btnLogros").onclick = () => { $("dLogros").showModal(); };
 $("lCerrar").onclick = () => $("dLogros").close();
 $("btnNombre").onclick = () => { $("pEntrada").value = bd.perfil?.nombre ?? ""; $("dNombre").showModal(); };
 $("pCancelar").onclick = () => $("dNombre").close();

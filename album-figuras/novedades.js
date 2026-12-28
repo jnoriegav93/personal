@@ -1,5 +1,13 @@
-const VERSION = "1227.18";
+const VERSION = "1227.19";
 const NOVEDADES = [
+  { v: "1227.19", cambios: [
+    "Los intercambios se validan: confirmas lo que de verdad te trajeron y va a tu lista por guardar.",
+    "Avisos con número en la barra: por guardar, solicitudes y logros nuevos.",
+    "Biblioteca por secciones: stickers, especiales y pósters.",
+    "Toca el álbum seleccionado para buscar, cambiar o agregar otro.",
+    "Guía animada para hacer intercambios.",
+    "Transiciones en todas las pestañas, ventanas con botón de cerrar y pantalla de atrás fija.",
+    "Código QR más pequeño, con vista a pantalla completa." ] },
   { v: "1227.18", cambios: [
     "Perfil: nivel, logros, tema claro u oscuro, copias de seguridad y ayuda.",
     "Cambiar: repetidas por álbum, código QR, enlaces y solicitudes de intercambio.",

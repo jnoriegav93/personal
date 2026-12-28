@@ -58,6 +58,32 @@ const Tutorial = (() => {
         `<path d="M20 215H300" stroke="#fff4" stroke-width="3"/><path d="M40 214h44M62 214V120L92 74" fill="none" stroke="#c3cbe0" stroke-width="6" stroke-linecap="round" stroke-linejoin="round"/><path d="M78 62l34 26 6-24-20-16z" fill="#8f99ff"/><path class="lz" d="M112 86L118 66L262 60L250 206L140 206z" fill="#fff1a8"/><g transform="translate(205 128)">${dorso(108, 150, 24)}<circle class="g" r="23" fill="none" stroke="${OK}" stroke-width="5"/></g>`) }
   ];
 
+  const mini = (x, y, n, c, cls = "") => `<g class="${cls}"><g transform="translate(${x} ${y})"><rect x="-17" y="-22" width="34" height="44" rx="5" fill="#f6efe6"/><rect x="-13" y="-18" width="26" height="36" rx="3" fill="${c}"/><circle r="10" fill="#fff"/><text y="4" text-anchor="middle" font-size="11" font-weight="700" fill="#333">${n}</text></g></g>`;
+  const fono = (x, c) => `<rect x="${x}" y="22" width="104" height="186" rx="15" fill="#0a0f24" stroke="${c}" stroke-width="3"/>`;
+  const V = "#d29a7c", A = "#8ea2ff";
+  const cambio = [
+    { t: "Muestra tu código", p: "En <b>Cambiar</b>, <b>Mi código</b>, una persona muestra su QR y la otra lo escanea. Si están lejos, usa <b>Compartir enlace</b> y mándalo por WhatsApp.",
+      d: "Un teléfono escanea el código QR de otro",
+      e: () => svg(`.s{anim:s}.o{anim:o}@k s{0%,100%{transform:translateY(0)}50%{transform:translateY(70px)}}@k o{0%,48%{opacity:0}56%,94%{opacity:1}100%{opacity:0}}`,
+        `${fono(36, "#fff")}${fono(180, A)}<rect x="52" y="74" width="72" height="72" rx="6" fill="#fff"/>${[[58, 80], [100, 80], [58, 122]].map(([x, y]) => `<rect x="${x}" y="${y}" width="18" height="18" fill="none" stroke="#000" stroke-width="5"/>`).join("")}<path d="M84 84h8v8M84 100h30M100 110v26M84 116v20M112 118v10" stroke="#000" stroke-width="5" fill="none"/><g transform="translate(232 110)">${marco(76, 76, FALTA)}${marco(76, 76, OK, "o")}</g><rect class="s" x="196" y="74" width="72" height="4" rx="2" fill="#93c5fd"/>`) },
+    { t: "Elige qué cambiar", p: "La app compara los álbumes y propone un cambio parejo. Toca una figura para quitarla o agregarla y luego <b>Enviar solicitud</b>.",
+      d: "Dos figuras que se cruzan entre dos personas",
+      e: () => svg(`.i{anim:i}.j{anim:j}@k i{0%,15%{transform:translate(0,0)}50%,80%{transform:translate(150px,0)}100%{transform:translate(0,0)}}@k j{0%,15%{transform:translate(0,0)}50%,80%{transform:translate(-150px,0)}100%{transform:translate(0,0)}}`,
+        `<circle cx="85" cy="42" r="18" fill="#4f46e5"/><text x="85" y="48" text-anchor="middle" font-size="16" font-weight="700" fill="#fff">Tú</text><circle cx="235" cy="42" r="18" fill="#16a34a"/><text x="235" y="48" text-anchor="middle" font-size="16" font-weight="700" fill="#fff">A</text><path d="M120 42h80" stroke="#fff5" stroke-width="2" stroke-dasharray="5 5"/>${mini(85, 100, 91, V, "i")}${mini(235, 160, 7, A, "j")}`) },
+    { t: "Espera la respuesta", p: "La otra persona abre tu enlace y acepta o rechaza. Te devuelve otro enlace: <b>ábrelo</b> y el cambio pasa a <b class='t-falta'>Por validar</b> en Solicitudes.",
+      d: "Un mensaje va y otro vuelve con un visto",
+      e: () => svg(`.m1{anim:m1}.m2{anim:m2}@k m1{0%{transform:translateX(-40px);opacity:0}15%,90%{transform:none;opacity:1}100%{opacity:0}}@k m2{0%,42%{transform:translateX(40px);opacity:0}58%,90%{transform:none;opacity:1}100%{opacity:0}}`,
+        `<g class="m1"><rect x="30" y="40" width="190" height="62" rx="18" fill="#3b4aa8"/><text x="50" y="66" font-size="14" fill="#fff">Te doy: 91</text><text x="50" y="86" font-size="14" fill="#fff">Me das: 7</text></g><g class="m2"><rect x="96" y="126" width="196" height="56" rx="18" fill="#14532d" stroke="${OK}"/><text x="116" y="160" font-size="16" fill="#fff">✓ Acepté tu cambio</text></g>`) },
+    { t: "Valida al juntarse", p: "A veces falta alguna figura. En <b>Solicitudes</b>, abre el cambio y <b>quita las que no te trajeron</b>. Solo cuenta lo que confirmes.",
+      d: "De tres figuras, una se desmarca porque no llegó",
+      e: () => svg(`.v1{anim:v1}.v2{anim:v2}.x{anim:x}.d{anim:d}@k v1{0%,12%{opacity:0}18%,94%{opacity:1}100%{opacity:0}}@k v2{0%,24%{opacity:0}30%,94%{opacity:1}100%{opacity:0}}@k x{0%,56%{opacity:0}62%,94%{opacity:1}100%{opacity:0}}@k d{0%,34%{transform:translate(300px,215px)}52%{transform:translate(250px,110px)}58%{transform:translate(250px,110px) scale(.8)}64%{transform:translate(250px,110px);opacity:1}72%,100%{transform:translate(290px,190px);opacity:0}}`,
+        `${mini(70, 100, 91, V)}${mini(160, 100, 92, V)}${mini(250, 100, 93, V)}${[[70, "v1"], [160, "v2"]].map(([x, c]) => `<g class="${c}"><circle cx="${x}" cy="150" r="13" fill="${OK}"/><path d="M${x - 5} 150l4 4 7-8" fill="none" stroke="#0a0f24" stroke-width="3" stroke-linecap="round"/></g>`).join("")}<g class="x"><rect x="230" y="75" width="40" height="50" rx="6" fill="#0a0f24bb"/><circle cx="250" cy="150" r="13" fill="${ERR}"/><path d="M245 145l10 10M255 145l-10 10" stroke="#0a0f24" stroke-width="3" stroke-linecap="round"/></g>${dedo("d")}`) },
+    { t: "Guárdalas en tu biblioteca", p: "Lo recibido llega a tu <b>lista por guardar</b> y verás un número en la barra. Revísala en <b>Biblioteca</b> y toca <b>Agregar</b>.",
+      d: "Una figura entra al álbum y el contador de la barra desaparece",
+      e: () => svg(`.e{anim:e}.g{transform-origin:178px 62px;anim:g}@k e{0%,20%{transform:translate(-90px,0)}50%,92%{transform:none}100%{transform:translate(-90px,0)}}@k g{0%,48%{transform:scale(1)}58%,94%{transform:scale(0)}100%{transform:scale(1)}}`,
+        `<path d="M120 60h66a14 14 0 0 1 14 14v100a14 14 0 0 1-14 14h-66z" fill="#3b4aa8"/><path d="M134 60v128" stroke="#2a3680" stroke-width="4"/>${mini(168, 124, 91, V, "e")}<g class="g"><circle cx="198" cy="62" r="17" fill="#ef4444"/><text x="198" y="68" text-anchor="middle" font-size="16" font-weight="700" fill="#fff">2</text></g>`) }
+  ];
+
   const $ = id => document.getElementById(id);
   let pasos = general;
   let n = 0;
@@ -65,13 +91,12 @@ const Tutorial = (() => {
     n = i; const p = pasos[i], fin = i === pasos.length - 1;
     $("tEscena").innerHTML = (desc = p.d, p.e()); $("tEtapa").textContent = `Paso ${i + 1} de ${pasos.length}`;
     $("tTitulo").textContent = p.t; $("tTexto").innerHTML = p.p;
-    $("tAtras").textContent = "Atrás"; $("tAtras").disabled = !i; $("tSiguiente").textContent = fin ? (pasos === flash ? "Entendido" : "Empezar") : "Siguiente";
+    $("tAtras").textContent = "Atrás"; $("tAtras").disabled = !i; $("tSiguiente").textContent = fin ? (pasos !== general ? "Entendido" : "Empezar") : "Siguiente";
     $("tPuntos").replaceChildren(...pasos.map((_, j) => Object.assign(document.createElement("i"), { className: j === i ? "aqui" : "" })));
     $("dTutorial").scrollTop = 0;
   }
   $("tAtras").onclick = () => ver(n - 1);
-  $("tCerrar").onclick = () => $("dTutorial").close();
   $("tSiguiente").onclick = () => n < pasos.length - 1 ? ver(n + 1) : $("dTutorial").close();
   $("dTutorial").addEventListener("close", () => { $("tEscena").innerHTML = ""; });
-  return { abrir(guia) { pasos = guia === "flash" ? flash : general; ver(0); $("dTutorial").showModal(); } };
+  return { abrir(guia) { pasos = ({ flash, cambio })[guia] ?? general; ver(0); $("dTutorial").showModal(); } };
 })();

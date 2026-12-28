@@ -84,9 +84,8 @@ $("cCerrar").onclick = () => $("dCompartir").close();
 /* ---------- Estadísticas ---------- */
 $("btnStats").onclick = () => {
   const a = album(); if (!a) return editarAlbum(null);
-  $("sSobre").value = a.porSobre ?? 5; mirarStats(); $("dStats").showModal();
+  mirarStats(); $("dStats").showModal();
 };
-$("sSobre").oninput = () => { const n = +$("sSobre").value; if (n >= 1 && n <= 50) { album().porSobre = n; guardar(); } mirarStats(); };
 function mirarStats() {
   const a = album(), v = Object.values(a.inventario), dist = codigos().filter(c => cantidad(c)).length, total = v.reduce((s, n) => s + n, 0), k = contarAlbum(a), T = k.total, por = a.porSobre ?? 5;
   const faltan = k.faltan, dato = (n, t) => crear("div", {}, crear("b", { textContent: n }), crear("span", { textContent: t }));
