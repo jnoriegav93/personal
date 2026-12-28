@@ -319,3 +319,12 @@ dialog.glass{background:var(--hoja)}
 dialog>h2{min-height:34px}dialog>h2~*,dialog .duo,dialog #k-leer video,dialog form>h2~*{clear:both}
 #dTutorial .cerrar{float:none;display:block;margin:6px 6px -46px auto}
 .leyenda{margin-top:12px}
+
+/* Marcas de cada figura dentro de los intercambios */
+.fichas span,.fichas button{position:relative}
+.fichas{padding:6px 6px 2px 0}
+.insignia{position:absolute;top:-7px;right:-7px;min-width:20px;height:20px;padding:0 4px;border-radius:20px;font:800 .72rem/20px system-ui;text-align:center;color:#0a0f24;background:#c7d2fe;box-shadow:0 0 0 2px var(--solido);text-decoration:none}
+.insignia.hecha{background:#4ade80}.insignia.fuera{background:#fb8585}.insignia.unica{background:#facc15}
+.fichas.ver .no{opacity:.5;text-decoration:line-through}
+.nota{font-size:.88rem;margin:-4px 0 10px}
+.otra{display:flex;gap:8px;margin:8px 0}.otra input{flex:1}

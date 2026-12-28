@@ -3,12 +3,22 @@ const nombreAlbum = a => a.plantilla ? "@" + a.plantilla : a.nombre;
 const nombreReal = n => PLANTILLAS.find(p => "@" + p.id === n)?.nombre ?? n;
 const buscarAlbum = n => bd.albumes.find(a => n.startsWith("@") ? a.plantilla === n.slice(1) : a.nombre.trim().toLowerCase() === n.trim().toLowerCase());
 const miNombre = () => bd.perfil?.nombre || "Coleccionista";
-/* Reservas: lo que ya ofreciste o aceptaste entregar no se vuelve a ofrecer hasta que el cambio se cierre. */
-const VENCE = 7 * 864e5; // una propuesta sin respuesta libera sus figuras a los 7 días
-const reserva = s => s.estado === "aceptada" || (s.dir === "env" && s.estado === "pendiente");
-const reservadas = (a, c, menos) => (bd.solicitudes ?? []).filter(s => s !== menos && reserva(s) && s.doy.includes(c) && buscarAlbum(s.album) === a).length;
-const libres = (a, c, menos) => (a.inventario[c] ?? 0) - reservadas(a, c, menos);
-const repetidas = a => Object.keys(a.inventario).map(c => ({ c, n: libres(a, c) - 1 })).filter(x => x.n > 0).sort((x, y) => orden(x.c, y.c));
+/* La misma figura puede estar en varios cambios a la vez: gana quien la cambie primero.
+   Nada se bloquea; cada figura se marca según lo que pasó con ella en los demás. */
+const VENCE = 7 * 864e5; // días de espera antes de marcar una propuesta como sin respuesta
+const abierta = s => ["pendiente", "aceptada", "vencida"].includes(s.estado);
+const otros = (a, c, lado, menos) => (bd.solicitudes ?? []).filter(s => s !== menos && abierta(s) && s[lado].includes(c) && buscarAlbum(s.album) === a);
+const conseguida = (a, c) => a.inventario[c] > 0 || (a.temporal ?? []).some(x => x.c === c);
+// Marca de una figura dentro de un cambio abierto: [clase, símbolo, explicación] o null.
+function marca(a, c, lado, s) {
+  if (!a || !abierta(s)) return null;
+  if (lado === "recibo") return conseguida(a, c) ? ["hecha", "✓", "Ya la conseguiste"] : otros(a, c, lado, s).length ? ["varias", "⇄", "Pedida a otras personas"] : null;
+  if (!(a.inventario[c] > 0)) return ["fuera", "✕", "Ya la cambiaste o no la tienes"];
+  if (a.inventario[c] === 1) return ["unica", "1", "Es tu única copia"];
+  return otros(a, c, lado, s).length ? ["varias", "⇄", "Ofrecida a otras personas"] : null;
+}
+const resueltas = (a, s) => ({ recibo: s.recibo.filter(c => marca(a, c, "recibo", s)?.[0] === "hecha"), doy: s.doy.filter(c => ["fuera", "unica"].includes(marca(a, c, "doy", s)?.[0])) });
+const repetidas = a => Object.entries(a.inventario).filter(([, n]) => n > 1).map(([c, n]) => ({ c, n: n - 1 })).sort((x, y) => orden(x.c, y.c));
 function vencer() { let n = 0; for (const s of bd.solicitudes ?? []) if (s.dir === "env" && s.estado === "pendiente" && Date.now() - s.t > VENCE) { s.estado = "vencida"; n++; } if (n) guardar(); }
 const base = () => location.origin + location.pathname;
 const aB64 = b => btoa(String.fromCharCode(...b)).replace(/\+/g, "-").replace(/\//g, "_").replace(/=+$/, "");
@@ -35,7 +45,7 @@ function leerAlbum(w) {
   for (let i = 0; i < k; i++) { const prefijo = w.lt(4), cantidad = w.ln(); if (!/^[A-Z]{1,4}$/.test(prefijo) || cantidad < 1 || cantidad > 300) throw 0; tipos.push({ modo: "aparte", prefijo, cantidad }); }
   return { nombre, total, lista: esperados({ total, tipos }) };
 }
-// Estado de cada figura: 0 falta, 1 la tiene, 2 tiene repetida libre. Se guarda de la forma que ocupe menos.
+// Estado de cada figura: 0 falta, 1 la tiene, 2 tiene repetida. Se guarda de la forma que ocupe menos.
 function empacar(e) {
   const a = [0], b = [1];
   for (let i = 0; i < e.length; i += 5) { let v = 0; for (let j = 4; j >= 0; j--) v = v * 3 + (e[i + j] ?? 0); a.push(v); }
@@ -51,7 +61,7 @@ function desempacar(b, largo) {
 /* ---------- Código del álbum (QR y enlace) ---------- */
 function enlaceCambio(a = album()) {
   const w = new Bytes([TIPO.cambio]).t(bd.perfil?.nombre ?? "").n(Math.floor(Date.now() / DIA)), l = escribirAlbum(w, a);
-  w.b.push(...empacar(l.map(c => !a.inventario[c] ? 0 : libres(a, c) > 1 ? 2 : 1)));
+  w.b.push(...empacar(l.map(c => !a.inventario[c] ? 0 : a.inventario[c] > 1 ? 2 : 1)));
   return cerrarEnlace(w);
 }
 function leerCompacto(w) {
@@ -85,17 +95,16 @@ function verTab(t) {
 }
 document.querySelectorAll("#tabsCambio button").forEach(b => b.onclick = () => verTab(b.dataset.t));
 const porAtender = s => (s.dir === "rec" && s.estado === "pendiente") || s.estado === "aceptada";
+const insignia = ([clase, simbolo, t]) => crear("i", { className: `insignia ${clase}`, textContent: simbolo, title: t, ariaLabel: t });
 const vacio = t => crear("p", { className: "glass tarjeta", textContent: t });
 function pintarCambiar() {
   vencer();
   $("repAlbumes").replaceChildren(...(bd.albumes.length ? bd.albumes.map(a => {
     const l = repetidas(a), d = crear("details", { className: "glass tarjeta repAlbum", open: a === album() });
     d.append(crear("summary", {}, `${a.nombre} (${l.reduce((s, x) => s + x.n, 0)})`));
-    const res = Object.keys(a.inventario).filter(c => reservadas(a, c));
-    if (res.length) d.append(crear("p", { className: "msj falta", textContent: `Reservadas en cambios abiertos: ${res.sort(orden).join(", ")}` }));
-    if (!l.length) { d.append(crear("p", { textContent: res.length ? "No te quedan repetidas libres en este álbum." : "Todavía no tienes repetidas en este álbum." })); return d; }
+    if (!l.length) { d.append(crear("p", { textContent: "Todavía no tienes repetidas en este álbum." })); return d; }
     const boton = (t, f, c = "") => crear("button", { textContent: t, className: c, onclick: f });
-    d.append(crear("div", { className: "fichas" }, ...l.map(x => crear("span", { textContent: x.n > 1 ? `${x.c} ×${x.n}` : x.c }))),
+    d.append(crear("div", { className: "fichas" }, ...l.map(x => { const n = otros(a, x.c, "doy").length, e = crear("span", { textContent: x.n > 1 ? `${x.c} ×${x.n}` : x.c }); if (n) e.append(insignia(["varias", n, `Ofrecida en ${n} ${n === 1 ? "cambio" : "cambios"}`])); return e; })), ...(l.some(x => otros(a, x.c, "doy").length) ? [crear("p", { className: "nota", textContent: "El número indica en cuántos cambios abiertos la ofreces." })] : []),
       crear("div", { className: "fila" },
         boton("WhatsApp", () => { seleccionar(a); abrirCompartir("repetidas"); }, "principal"),
         boton("Copiar", async e => copiar(`*${a.nombre}*\n\nTengo repetidas (${l.length}): ${l.map(x => x.n > 1 ? `${x.c} (×${x.n})` : x.c).join(", ")}`)),
@@ -105,10 +114,10 @@ function pintarCambiar() {
   const sol = bd.solicitudes ?? [], porVer = sol.filter(porAtender).length;
   $("nSol").hidden = !porVer; $("nSol").textContent = porVer; pintarGlobos();
   const fecha = t => new Date(t).toLocaleDateString("es", { day: "numeric", month: "short" });
-  const E = { pendiente: ["t-falta", "Pendiente"], aceptada: ["t-falta", "Por validar"], hecha: ["t-ok", "Completada"], rechazada: ["t-error", "Rechazada"], cancelada: ["t-error", "Cancelada"], vencida: ["t-falta", "Vencida"] };
+  const E = { pendiente: ["t-falta", "Pendiente"], aceptada: ["t-falta", "Por validar"], hecha: ["t-ok", "Completada"], rechazada: ["t-error", "Rechazada"], cancelada: ["t-error", "Cancelada"], vencida: ["t-falta", "Sin respuesta"] };
   $("solLista").replaceChildren(...(sol.length ? sol.map(s => {
-    const [c, t] = E[s.estado], b = crear("button", { className: "glass sol" }, crear("div", { className: "inicial", textContent: s.nombre.charAt(0).toUpperCase() }),
-      crear("div", {}, crear("strong", { textContent: s.dir === "rec" ? `${s.nombre} te propone un cambio` : `Tu propuesta a ${s.nombre}` }), crear("small", { textContent: `${nombreReal(s.album)}. Recibes ${s.recibo.length}, entregas ${s.doy.length}. ${fecha(s.t)}` })), crear("em", { className: c, textContent: t }));
+    const [c, t] = E[s.estado], al = buscarAlbum(s.album), q = al && abierta(s) ? resueltas(al, s) : { recibo: [], doy: [] }, nq = q.recibo.length + q.doy.length, R = s.real, b = crear("button", { className: "glass sol" }, crear("div", { className: "inicial", textContent: s.nombre.charAt(0).toUpperCase() }),
+      crear("div", {}, crear("strong", { textContent: s.dir === "rec" ? `${s.nombre} te propone un cambio` : `Tu propuesta a ${s.nombre}` }), crear("small", { textContent: `${nombreReal(s.album)}. ${R ? `Recibiste ${R.recibo.length} de ${s.recibo.length}, entregaste ${R.doy.length} de ${s.doy.length}` : `Recibes ${s.recibo.length}, entregas ${s.doy.length}`}. ${fecha(s.t)}` }), ...(nq ? [crear("small", { className: "t-falta", textContent: `⚠ Revisa antes de cambiar: ${[...q.recibo, ...q.doy].join(", ")}` })] : [])), crear("em", { className: c, textContent: t }));
     b.onclick = () => verSolicitud(s); return b;
   }) : [vacio("No hay solicitudes. Escanea el código de otra persona o abre su enlace para proponerle un cambio.")]));
   const h = bd.cambios ?? [];
@@ -260,6 +269,9 @@ function recibirSolicitud(id, nombre, al, recibo, doy) {
   irA("Cambiar"); verTab("sol");
   if (s?.dir === "env") return avisar("Esta solicitud la enviaste tú. Compártela con la otra persona", "falta");
   if (!s) { s = { id, dir: "rec", nombre: nombre || "Otra persona", album: al, recibo, doy, estado: "pendiente", t: Date.now() }; bd.solicitudes.unshift(s); guardar(); }
+  else if (s.estado === "pendiente" || s.estado === "aceptada") {
+    if (s.recibo.join() !== recibo.join() || s.doy.join() !== doy.join()) { Object.assign(s, { recibo, doy, nombre: nombre || s.nombre }); guardar(); setTimeout(() => avisar(`${s.nombre} actualizó el cambio. Revísalo`, "falta"), 200); }
+  }
   pintarCambiar(); verSolicitud(s);
 }
 function recibirRespuesta(id, si, nombre) {
@@ -275,45 +287,74 @@ function recibirRespuesta(id, si, nombre) {
 }
 let viendo = null, hecho = null;
 function verSolicitud(s) {
-  viendo = s; const a = buscarAlbum(s.album), rec = s.dir === "rec", pend = s.estado === "pendiente", val = s.estado === "aceptada" && !!a;
+  viendo = s; const a = buscarAlbum(s.album), rec = s.dir === "rec", pend = s.estado === "pendiente" || s.estado === "vencida", val = s.estado === "aceptada" && !!a, R = s.real;
   $("oTitulo").textContent = val ? `Validar cambio con ${s.nombre}` : rec ? `${s.nombre} te propone un cambio` : `Tu propuesta a ${s.nombre}`; $("oTexto").textContent = nombreReal(s.album);
-  hecho = { recibo: new Set(s.recibo), doy: new Set(s.doy.filter(c => a?.inventario[c] > 0)) };
-  const f = (el, l, set) => $(el).replaceChildren(...(l.length ? l.map(c => {
-    if (!val) return crear("span", { textContent: c });
-    const b = crear("button", { type: "button", textContent: c, disabled: el === "oDoy" && !(a.inventario[c] > 0) }); b.setAttribute("aria-pressed", set.has(c));
-    b.onclick = () => { set.has(c) ? set.delete(c) : set.add(c); b.setAttribute("aria-pressed", set.has(c)); mirarValidar(); }; return b;
-  }) : [crear("p", { textContent: "Ninguna" })]));
-  f("oRecibo", s.recibo, hecho.recibo); f("oDoy", s.doy, hecho.doy);
-  $("oAyuda").hidden = $("oValidar").hidden = !val;
-  const abierta = a && (pend || val), sin = abierta ? s.doy.filter(c => !(a.inventario[c] > 0)) : [], otra = abierta ? s.doy.filter(c => a.inventario[c] > 0 && libres(a, c, s) < 1) : [];
-  const unica = abierta ? s.doy.filter(c => libres(a, c, s) === 1) : [], ya = abierta ? s.recibo.filter(c => a.inventario[c] || (a.temporal ?? []).some(x => x.c === c)) : [], notas = [];
-  if (sin.length) notas.push([`Ya no tienes: ${sin.join(", ")}`, "error"]);
-  if (otra.length) notas.push([`Ya comprometiste en otro cambio: ${otra.join(", ")}`, "error"]);
-  if (unica.length) notas.push([`Es tu única copia: ${unica.join(", ")}. Si la cambias, te quedarás sin ella`, "falta"]);
-  if (ya.length) notas.push([`Ya tienes: ${ya.join(", ")}. Te llegaría repetida`, "falta"]);
+  // Por defecto se marca lo que todavía tiene sentido cambiar.
+  if (val) hecho = { recibo: new Set(s.recibo.filter(c => !conseguida(a, c))), doy: new Set(s.doy.filter(c => a.inventario[c] > 1)), masR: [], masD: [] };
+  pintarFichas(val);
+  $("oAyuda").hidden = $("oValidar").hidden = $("oMasR").hidden = $("oMasD").hidden = !val; $("oEntradaR").value = $("oEntradaD").value = "";
+  const q = a && (pend || val) ? resueltas(a, s) : { recibo: [], doy: [] }, sin = q.doy.filter(c => !(a.inventario[c] > 0)), unica = q.doy.filter(c => a.inventario[c] === 1), notas = [];
+  if (q.recibo.length) notas.push([`✓ Ya conseguiste: ${q.recibo.join(", ")}. Te llegaría repetida`, "falta"]);
+  if (sin.length) notas.push([`Ya cambiaste o no tienes: ${sin.join(", ")}`, "error"]);
+  if (unica.length) notas.push([`Es tu única copia: ${unica.join(", ")}. Si la entregas, te quedas sin ella`, "falta"]);
+  const mas = a && (pend || val) ? [...new Set([...s.recibo.flatMap(c => otros(a, c, "recibo", s)), ...s.doy.flatMap(c => otros(a, c, "doy", s))])] : [];
+  if (mas.length) notas.push([`⇄ Hay figuras que también negocias con ${[...new Set(mas.map(x => x.nombre))].join(", ")}`, ""]);
   $("oNotas").replaceChildren(...notas.map(([t, c]) => crear("p", { className: `msj ${c}`, textContent: t })));
   if (!a) poner($("oEstado"), "No tienes este álbum. Agrégalo en Inicio para continuar", "error");
   else if (val) mirarValidar();
-  else if (rec && pend && sin.length + otra.length) poner($("oEstado"), "No puedes aceptar: falta alguna figura que te piden", "error");
-  else poner($("oEstado"), { pendiente: rec ? "Falta tu respuesta" : "Falta que responda. Su respuesta llega en otro enlace", hecha: "Completada", rechazada: "Rechazada", cancelada: "Cancelada. Sus figuras quedaron libres", vencida: "Venció sin respuesta. Sus figuras quedaron libres" }[s.estado], { pendiente: "falta", hecha: "ok", rechazada: "error", cancelada: "error", vencida: "falta" }[s.estado]);
-  $("oAcciones").hidden = !rec || !pend; $("oAceptar").disabled = !a || sin.length + otra.length > 0;
-  $("oCancelar").hidden = !(pend && !rec) && !val; $("oReenviar").hidden = rec ? pend || !["aceptada", "rechazada"].includes(s.estado) : !pend; $("oReenviar").textContent = rec ? "Volver a enviar mi respuesta" : "Volver a enviar la solicitud";
+  else if (rec && pend && sin.length) poner($("oEstado"), "Puedes aceptar, pero al juntarse solo entregarás lo que tengas", "falta");
+  else poner($("oEstado"), { pendiente: rec ? "Falta tu respuesta" : "Falta que responda. Su respuesta llega en otro enlace", hecha: R ? `Completada. Recibiste ${R.recibo.length} y entregaste ${R.doy.length}` : "Completada", rechazada: "Rechazada", cancelada: "Cancelada", vencida: "Lleva más de 7 días sin respuesta. Puedes reenviarla o cancelarla" }[s.estado], { pendiente: "falta", hecha: "ok", rechazada: "error", cancelada: "error", vencida: "falta" }[s.estado]);
+  $("oAcciones").hidden = !rec || !pend; $("oAceptar").disabled = !a || (sin.length === s.doy.length && s.doy.length > 0);
+  const quitar = q.recibo.length + sin.length + unica.length, queda = s.recibo.length + s.doy.length - quitar;
+  $("oActualizar").hidden = rec || !quitar || !queda || !(pend || val); $("oCancelar").hidden = !((pend && !rec) || val);
+  $("oReenviar").hidden = rec ? !["aceptada", "rechazada"].includes(s.estado) : !pend; $("oReenviar").textContent = rec ? "Volver a enviar mi respuesta" : "Volver a enviar la solicitud";
   if (!$("dSolicitud").open) $("dSolicitud").showModal();
 }
+function pintarFichas(val) {
+  const s = viendo, a = buscarAlbum(s.album);
+  for (const [el, lado, mas] of [["oRecibo", "recibo", "masR"], ["oDoy", "doy", "masD"]]) {
+    const l = [...s[lado], ...(val ? hecho[mas] : (s.real?.[lado] ?? []).filter(c => !s[lado].includes(c)))];
+    $(el).replaceChildren(...(l.length ? l.map(c => {
+      const m = marca(a, c, lado, s), t = m ? `${c}. ${m[2]}` : c;
+      const b = val ? crear("button", { type: "button", textContent: c, title: t, disabled: lado === "doy" && !(a.inventario[c] > 0) }) : crear("span", { textContent: c, title: t, className: s.real && !s.real[lado].includes(c) ? "no" : "" });
+      if (m) b.append(insignia(m));
+      if (val) { b.setAttribute("aria-pressed", hecho[lado].has(c)); b.onclick = () => { hecho[lado].has(c) ? hecho[lado].delete(c) : hecho[lado].add(c); b.setAttribute("aria-pressed", hecho[lado].has(c)); mirarValidar(); }; }
+      return b;
+    }) : [crear("p", { textContent: "Ninguna" })]));
+  }
+}
+// Al juntarse pueden aparecer figuras que no estaban en el acuerdo.
+function agregarOtra(lado) {
+  const e = $(lado === "recibo" ? "oEntradaR" : "oEntradaD"), a = buscarAlbum(viendo.album), v = e.value.trim(); if (!v) return e.focus();
+  const antes = bd.activo; bd.activo = a.id; const c = normalizar(v, /[a-z]/i.test(v) ? "alfa" : "num"); bd.activo = antes;
+  if (!c) return avisar(`${v} no es un número de este álbum`);
+  if (lado === "doy" && !(a.inventario[c] > 0)) return avisar(`No tienes la ${c} para entregarla`);
+  const mas = hecho[lado === "recibo" ? "masR" : "masD"]; if (!viendo[lado].includes(c) && !mas.includes(c)) mas.push(c);
+  hecho[lado].add(c); e.value = ""; pintarFichas(true); mirarValidar(); e.focus();
+}
+$("oMasR").onsubmit = e => { e.preventDefault(); agregarOtra("recibo"); };
+$("oMasD").onsubmit = e => { e.preventDefault(); agregarOtra("doy"); };
+$("oActualizar").onclick = () => {
+  const s = viendo, a = buscarAlbum(s.album), q = resueltas(a, s);
+  s.recibo = s.recibo.filter(c => !q.recibo.includes(c)); s.doy = s.doy.filter(c => !q.doy.includes(c)); if (s.estado === "vencida") { s.estado = "pendiente"; s.t = Date.now(); }
+  guardar(); pintar(); $("dSolicitud").close();
+  ofrecerEnlace("Enviar cambio actualizado", `Quitamos lo que ya cambiaste con otra persona. Envíaselo a ${s.nombre} para que vea lo mismo que tú.`, mensajeSolicitud(s));
+};
 function mirarValidar() {
-  const r = hecho.recibo.size, d = hecho.doy.size, R = viendo.recibo.length, D = viendo.doy.length, todo = r === R && d === D;
-  poner($("oEstado"), todo ? `Se cambió todo: recibes ${r} y entregas ${d}` : `Recibes ${r} de ${R} y entregas ${d} de ${D}`, todo ? "ok" : "falta");
+  const r = hecho.recibo.size, d = hecho.doy.size, R = viendo.recibo.length, D = viendo.doy.length, todo = r === R && d === D && !hecho.masR.length && !hecho.masD.length;
+  poner($("oEstado"), todo ? `Se cambió todo: recibes ${r} y entregas ${d}` : `Recibes ${r} (acordadas ${R}) y entregas ${d} (acordadas ${D})`, todo ? "ok" : "falta");
   $("oValidar").textContent = r + d ? "Confirmar lo que se cambió" : "No se cambió nada";
 }
 $("oCancelar").onclick = async () => {
   const s = viendo; $("dSolicitud").close();
-  if (!await confirmar(`¿Cancelar el cambio con ${s.nombre}? Tus figuras reservadas quedarán libres. Avísale, porque su teléfono no se entera.`, "Cancelar cambio")) return verSolicitud(s);
+  if (!await confirmar(`¿Cancelar el cambio con ${s.nombre}? Avísale, porque su teléfono no se entera.`, "Cancelar cambio")) return verSolicitud(s);
   s.estado = "cancelada"; guardar(); pintar(); avisar("Cambio cancelado", "ok");
 };
 $("oValidar").onclick = () => {
-  const s = viendo, a = buscarAlbum(s.album), r = s.recibo.filter(c => hecho.recibo.has(c)), d = s.doy.filter(c => hecho.doy.has(c));
-  s.estado = "hecha"; seleccionar(a); if (r.length + d.length) aplicarCambio(a, r, d, s.nombre);
-  guardar(); limpiarResultado(); pintar(); $("dSolicitud").close(); avisar(r.length + d.length ? avisoCambio(r.length, d.length) : "Cambio cerrado sin figuras", "ok");
+  const s = viendo, a = buscarAlbum(s.album), r = [...hecho.recibo].sort(orden), d = [...hecho.doy].filter(c => a.inventario[c] > 0).sort(orden);
+  s.estado = "hecha"; s.real = { recibo: r, doy: d }; seleccionar(a); if (r.length + d.length) aplicarCambio(a, r, d, s.nombre);
+  guardar(); limpiarResultado(); pintar(); $("dSolicitud").close(); const af = (bd.solicitudes ?? []).filter(x => abierta(x) && buscarAlbum(x.album) === a && (x.recibo.some(c => r.includes(c)) || x.doy.some(c => d.includes(c) && !(a.inventario[c] > 1)))).map(x => x.nombre);
+  avisar((r.length + d.length ? avisoCambio(r.length, d.length) : "Cambio cerrado sin figuras") + (af.length ? `. Revisa tus cambios con ${[...new Set(af)].join(", ")}` : ""), "ok");
 };
 function enlaceRespuesta(s) {
   if (!/^[0-9a-f]{10}$/.test(s.id)) return `${base()}#respuesta=1~${s.id}~${s.estado !== "rechazada" ? "a" : "r"}~${enc(miNombre())}`; // solicitud de una versión anterior
@@ -322,7 +363,7 @@ function enlaceRespuesta(s) {
 }
 const mensajeRespuesta = s => `${s.estado !== "rechazada" ? "Acepté" : "Esta vez no puedo aceptar"} tu cambio de ${nombreReal(s.album)}. Ábrelo para continuar:\n${enlaceRespuesta(s)}`;
 function responder(si) {
-  const s = viendo, a = buscarAlbum(s.album); if (s.estado !== "pendiente" || (si && s.doy.some(c => libres(a, c, s) < 1))) return verSolicitud(s);
+  const s = viendo, a = buscarAlbum(s.album); if (s.estado !== "pendiente" || (si && !a)) return verSolicitud(s);
   s.estado = si ? "aceptada" : "rechazada"; guardar(); limpiarResultado(); pintar(); $("dSolicitud").close();
   ofrecerEnlace("Avísale", si ? "Envíale la respuesta. Cuando se junten, confirma en Solicitudes lo que se cambió de verdad." : "Envíale la respuesta para que lo sepa.", mensajeRespuesta(s));
 }

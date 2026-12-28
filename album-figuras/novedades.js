@@ -2,9 +2,10 @@ const VERSION = "1227.20";
 const NOVEDADES = [
   { v: "1227.20", cambios: [
     "Enlaces de intercambio más cortos, con tarjeta e imagen en WhatsApp.",
-    "Reservas: lo que ofreces en un cambio no se ofrece otra vez hasta cerrarlo.",
-    "Avisos si ya no tienes una figura, si es tu única copia o si la recibirías repetida.",
-    "Puedes cancelar un cambio. Las propuestas sin respuesta vencen a los 7 días." ] },
+    "Ofrece o pide la misma figura a varias personas: gana quien la cambie primero.",
+    "Las figuras ya cambiadas se marcan con un icono en tus demás intercambios.",
+    "Al validar puedes quitar las que faltaron o agregar otras que no estaban acordadas.",
+    "Puedes cancelar un cambio o reenviarlo actualizado." ] },
   { v: "1227.19", cambios: [
     "Los intercambios se validan: confirmas lo que de verdad te trajeron y va a tu lista por guardar.",
     "Avisos con número en la barra: por guardar, solicitudes y logros nuevos.",

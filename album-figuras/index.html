@@ -386,13 +386,16 @@
 
 <dialog id="dSolicitud" class="glass">
   <h2 id="oTitulo"></h2><p id="oTexto"></p>
-  <p id="oAyuda" hidden>Toca las figuras que <b>no</b> se cambiaron para quitarlas. Lo recibido irá a tu lista por guardar.</p>
+  <p id="oAyuda" hidden>Deja marcado solo lo que <b>de verdad</b> se cambió. Lo recibido irá a tu lista por guardar.</p>
   <h3 class="t-ok">Recibes</h3><div class="fichas ver" id="oRecibo"></div>
+  <form class="otra" id="oMasR" hidden><input id="oEntradaR" placeholder="Me dio otra: número" aria-label="Agregar otra que recibes" autocomplete="off" maxlength="8"><button>Agregar</button></form>
   <h3 class="t-rep">Entregas</h3><div class="fichas ver doy" id="oDoy"></div>
+  <form class="otra" id="oMasD" hidden><input id="oEntradaD" placeholder="Le di otra: número" aria-label="Agregar otra que entregas" autocomplete="off" maxlength="8"><button>Agregar</button></form>
   <div id="oNotas"></div>
   <p class="msj" id="oEstado" role="status"></p>
   <div class="fila" id="oAcciones"><button class="peligro" id="oRechazar">Rechazar</button><button class="principal" id="oAceptar">Aceptar</button></div>
   <button class="principal ancho" id="oValidar" hidden>Confirmar lo que se cambió</button>
+  <button class="ancho" id="oActualizar" hidden>Quitar las ya cambiadas y avisar</button>
   <button class="ancho" id="oReenviar">Volver a enviar</button>
   <button class="ancho peligro" id="oCancelar" hidden>Cancelar este cambio</button>
   <button class="ancho" id="oCerrar">Cerrar</button>
