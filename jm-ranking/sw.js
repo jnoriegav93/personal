@@ -1,7 +1,7 @@
 // Permite usar la app sin internet. Siempre intenta traer lo más nuevo y, si no hay red, usa la copia guardada.
 // Por eso basta con editar canciones.json: no hay que cambiar ninguna versión aquí.
-const CAJA = "jmranking-1";
-const ARCHIVOS = ["./", "style.css?v=2", "app.js?v=2", "canciones.json", "manifest.webmanifest", "icon.svg", "icon.png", "icon-512.png", "fuentes/titulos.woff2", "fuentes/texto.woff2"];
+const CAJA = "jmranking-2";
+const ARCHIVOS = ["./", "style.css?v=3", "app.js?v=3", "canciones.json", "manifest.webmanifest", "icon.svg", "icon.png", "icon-512.png", "fuentes/titulos.woff2", "fuentes/texto.woff2"];
 
 self.addEventListener("install", e => {
   self.skipWaiting();

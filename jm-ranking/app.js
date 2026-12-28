@@ -10,6 +10,9 @@ let artista = "", ALBUMES = [], CANCION = new Map(), ALBUM = new Map();
 let E = null;                 // estado guardado
 const deshacer = {};          // historial por lista, solo mientras la app está abierta
 let puedeGuardar = true;
+let sonando = null;           // id de la canción que suena
+const PAISES = "PE MX AR BO BR CA CL CO CR CU DO EC ES GT HN NI PA PR PY SV US UY VE DE AU FR GB IT JP PT CH".split(" ");
+const SEXOS = { m: "Mujer", h: "Hombre", o: "Otro", n: "Prefiero no decirlo" };
 
 /* ---------- Iconos y carátulas dibujadas con código ---------- */
 const ico = d => `<svg viewBox="0 0 24 24" aria-hidden="true">${d}</svg>`;
@@ -22,6 +25,8 @@ const I = {
   reset: ico('<path d="M5 12a7 7 0 107-7H8M11 2L8 5l3 3"/>'),
   arriba: ico('<path d="M12 19V5M6 11l6-6 6 6"/>'),
   abajo: ico('<path d="M12 5v14M6 13l6 6 6-6"/>'),
+  play: '<svg viewBox="0 0 24 24" aria-hidden="true"><path d="M8 5.5v13l11-6.5z" fill="currentColor"/></svg>',
+  pausa: '<svg viewBox="0 0 24 24" aria-hidden="true"><path d="M8.5 6v12M15.5 6v12" stroke-width="4"/></svg>',
   cerrar: ico('<path d="M6 6l12 12M18 6L6 18"/>'),
 };
 const serie = (n, f) => Array.from({ length: n }, (_, i) => f(i)).join("");
@@ -42,10 +47,15 @@ const motivo = al => `<svg viewBox="0 0 100 100" aria-hidden="true">${MOTIVOS[al
 const claro = hex => { const n = parseInt(hex.slice(1), 16), l = v => (v /= 255) <= .04 ? v / 12.92 : ((v + .055) / 1.055) ** 2.4; return .2126 * l(n >> 16) + .7152 * l(n >> 8 & 255) + .0722 * l(n & 255) > .24; };
 const tinta = al => claro(al.color) ? "#17130c" : "#ffffff";
 const tono = al => `style="--c:${al.color};--t:${tinta(al)}"`;
-const cara = al => `<span class="cara" ${tono(al)}>${motivo(al)}</span>`;
+const https = u => /^https:\/\//.test(u || "") ? u : "";
+// Portada oficial servida por Spotify; si no carga (sin internet o enlace caído) queda el dibujo propio.
+const foto = al => https(al.portada) ? `<img src="${esc(al.portada)}" alt="" loading="lazy" decoding="async" onerror="this.remove()">` : "";
+const cara = al => `<span class="cara" ${tono(al)}>${motivo(al)}${foto(al)}</span>`;
+const botonOir = c => idSpotify(c) ? `<button class="oir" ${tono(c.album)} data-a="oir" data-id="${esc(c.id)}" aria-label="Escuchar un fragmento de ${esc(c.nombre)}">${sonando === c.id ? I.pausa : I.play}</button>` : "";
+const idSpotify = c => (/\/track\/([0-9A-Za-z]{22})/.exec(c.spotify || "") || [])[1];
 
 /* ---------- Estado ---------- */
-const vacio = () => ({ v: 1, albumes: {}, discos: null, total: null, extras: [], torneo: null, campeonas: [] });
+const vacio = () => ({ v: 1, albumes: {}, discos: null, total: null, extras: [], torneo: null, campeonas: [], perfil: null });
 const textos = x => Array.isArray(x) ? [...new Set(x.filter(t => typeof t === "string"))] : null;
 
 function limpiar(x) {
@@ -55,10 +65,18 @@ function limpiar(x) {
   e.discos = textos(x.discos); e.total = textos(x.total);
   e.extras = (textos(x.extras) || []).filter(k => ALBUM.has(k));
   e.campeonas = (Array.isArray(x.campeonas) ? x.campeonas : []).filter(id => CANCION.has(id)).slice(0, 5);
+  e.perfil = limpiarPerfil(x.perfil);
   const t = x.torneo, s = t && textos(t.siembra);
   if (s && [16, 32, 64].includes(s.length) && s.every(id => CANCION.has(id)) && Array.isArray(t.votos) && t.votos.length < s.length && t.votos.every(v => v === 0 || v === 1))
     e.torneo = { siembra: s, votos: t.votos };
   return e;
+}
+function limpiarPerfil(p) {
+  if (!p || typeof p !== "object") return null;
+  const edad = parseInt(p.edad, 10), r = {
+    nombre: String(p.nombre || "").trim().slice(0, 30), edad: edad >= 5 && edad <= 110 ? edad : "",
+    pais: PAISES.includes(p.pais) ? p.pais : "", sexo: Object.hasOwn(SEXOS, p.sexo) ? p.sexo : "" };
+  return Object.values(r).some(Boolean) ? r : null;
 }
 function leer() {
   try { return limpiar(JSON.parse(localStorage.getItem(CLAVE))) || vacio(); } catch { return vacio(); }
@@ -107,7 +125,7 @@ function filas(k, ids, fija) {
   return ids.map((id, i) => {
     const c = discos ? ALBUM.get(id) : CANCION.get(id), al = discos ? c : c.album;
     const sub = discos ? [c.anio, c.canciones.length + " canciones"].filter(Boolean).join(" · ") : total ? al.nombre : meta(c);
-    return `<li data-id="${esc(id)}"><span class="num">${(fija ? pos.get(id) : i) + 1}</span>${discos || total ? cara(al) : ""}
+    return `<li data-id="${esc(id)}"><span class="num">${(fija ? pos.get(id) : i) + 1}</span>${discos ? cara(al) : botonOir(c)}
       <div class="txt"><b>${esc(c.nombre)}</b><small>${esc(sub)}</small></div>
       <button class="redondo" data-a="info" data-k="${esc(k)}" aria-label="Información de ${esc(c.nombre)}">${I.info}</button>
       ${fija ? "" : `<button class="asa" aria-label="Mover ${esc(c.nombre)}. Usa las flechas arriba y abajo">${I.asa}</button>`}</li>`;
@@ -134,7 +152,7 @@ const VISTAS = {
   album(id) {
     const a = ALBUM.get(id); if (!a) return VISTAS.albumes();
     const k = "album:" + id;
-    return `<div class="portada" ${tono(a)}>${motivo(a)}<a class="volver" href="#/albumes">${I.atras}Discos</a>
+    return `<div class="portada" ${tono(a)}>${a.portada ? `<span class="tapa">${cara(a)}</span>` : motivo(a)}<a class="volver" href="#/albumes">${I.atras}Discos</a>
         <div><h1>${esc(a.nombre)}</h1><p>${[a.anio, a.canciones.length + " canciones"].filter(Boolean).join(" · ")}</p></div></div>
       ${herramientas(k)}<ol class="lista" data-k="${k}">${filas(k, lista(k))}</ol>`;
   },
@@ -242,15 +260,15 @@ const cerrarBtn = `<button class="redondo" data-a="cerrar" aria-label="Cerrar">$
 function abrir(html) { cuerpo.innerHTML = html; if (!hoja.open) hoja.showModal(); hoja.scrollTop = 0; }
 hoja.addEventListener("click", e => { if (e.target === hoja) hoja.close(); });
 
-const enlace = (propio, buscador, q) => /^https:\/\//.test(propio || "") ? propio : buscador + encodeURIComponent(q);
+const enlace = (nombre, propio, buscador, q) => `<a class="btn" target="_blank" rel="noopener" href="${esc(https(propio) || buscador + encodeURIComponent(q))}">${https(propio) ? "Abrir en " : "Buscar en "}${nombre}</a>`;
 function info(id, k) {
   const disco = k === "discos", c = disco ? ALBUM.get(id) : CANCION.get(id), al = disco ? c : c.album;
   const q = `${artista} ${c.nombre.replace(/\s*\(extras Deluxe\)/, " Deluxe")}`, l = k && lista(k), p = l ? l.indexOf(id) : -1;
   const datos = disco ? [c.anio, c.canciones.length + " canciones"] : [c.nro && "Pista " + c.nro, c.duracion, c.con && "con " + c.con];
   abrir(`<div class="cab">${cara(al)}<div><h2>${esc(c.nombre)}</h2>
       <small>${disco ? "" : esc(nombreAlbum(al)) + "<br>"}${esc(datos.filter(Boolean).join(" · "))}</small></div>${cerrarBtn}</div>
-    <div class="par"><a class="btn" target="_blank" rel="noopener" href="${esc(enlace(c.spotify, "https://open.spotify.com/search/", q))}">Spotify</a>
-      <a class="btn" target="_blank" rel="noopener" href="${esc(enlace(c.youtube, "https://www.youtube.com/results?search_query=", q))}">YouTube</a></div>
+    ${!disco && idSpotify(c) ? `<button class="btn fuerte ancho" data-a="oir" data-id="${esc(id)}">${sonando === id ? I.pausa + "Pausar" : I.play + "Escuchar fragmento"}</button>` : ""}
+    <div class="par">${enlace("Spotify", c.spotify, "https://open.spotify.com/search/", q)}${enlace("YouTube", c.youtube, "https://www.youtube.com/results?search_query=", q)}</div>
     ${p < 0 ? "" : `<form class="bloque" data-id="${esc(id)}" data-k="${esc(k)}"><b>Puesto ${p + 1} de ${l.length}</b>
       <div class="mover"><button type="button" class="btn" data-a="subir" aria-label="Subir un puesto" ${p ? "" : "disabled"}>${I.arriba}</button>
       <button type="button" class="btn" data-a="bajar" aria-label="Bajar un puesto" ${p < l.length - 1 ? "" : "disabled"}>${I.abajo}</button>
@@ -265,6 +283,7 @@ function moverA(id, k, n) {
 function repintar() { const q = $(".buscar")?.value; pintar(); if (q) { $(".buscar").value = q; filtrar(q); } }
 cuerpo.addEventListener("submit", e => {
   e.preventDefault();
+  if (e.target.id === "fPerfil") { E.perfil = limpiarPerfil(Object.fromEntries(new FormData(e.target))); guardar(); hoja.close(); return avisar(E.perfil ? "Perfil guardado" : "Perfil vacío"); }
   const n = parseInt(e.target.querySelector("input").value, 10); if (!n) return;
   const { id, k } = e.target.dataset, p = moverA(id, k, n - 1);
   hoja.close(); avisar(`Ahora está en el puesto ${p + 1}`);
@@ -276,7 +295,19 @@ function ajustes() {
     <p class="suave">Tu ranking vive solo en este navegador. Si borras sus datos o cambias de teléfono, se pierde, así que guarda una copia.</p>
     <div class="par"><button class="btn" data-a="exportar">Guardar copia</button><button class="btn" data-a="importar">Cargar copia</button></div>
     <div class="bloque pila"><button class="btn ancho" data-a="borrar">Borrar todo y empezar de cero</button><a class="btn ancho" href="../">Ver mis otras aplicaciones</a></div>
-    <p class="bloque suave">Página de un fan, hecha solo por diversión. No es oficial ni tiene relación con ${esc(artista)} o su disquera. Las carátulas son dibujos propios.</p>`);
+    <p class="bloque suave">Página de un fan, hecha solo por diversión. No es oficial ni tiene relación con ${esc(artista)} o su disquera. Las portadas y la música vienen de Spotify y YouTube, y pertenecen a sus dueños.</p>`);
+}
+function perfil() {
+  const p = E.perfil || {}, dn = new Intl.DisplayNames(["es"], { type: "region" });
+  const op = (l, v) => `<option value="">Sin indicar</option>` + l.map(([k, t]) => `<option value="${k}" ${k === v ? "selected" : ""}>${esc(t)}</option>`).join("");
+  abrir(`<div class="cab"><div><h2>Tu perfil</h2></div>${cerrarBtn}</div>
+    <p class="suave">Todo es opcional y se guarda solo en este dispositivo. Tu nombre aparece en las imágenes que compartes.</p>
+    <form id="fPerfil" class="campos">
+      <label>Nombre<input name="nombre" maxlength="30" autocomplete="given-name" value="${esc(p.nombre)}"></label>
+      <label>Edad<input name="edad" type="number" inputmode="numeric" min="5" max="110" value="${esc(p.edad)}"></label>
+      <label>País<select name="pais">${op(PAISES.map(c => [c, dn.of(c)]), p.pais)}</select></label>
+      <label>Sexo<select name="sexo">${op(Object.entries(SEXOS), p.sexo)}</select></label>
+      <button class="btn fuerte ancho">Guardar perfil</button></form>`);
 }
 function confirmar(titulo, texto, si, accion) {
   abrir(`<div class="cab"><div><h2>${titulo}</h2></div></div><p class="suave">${texto}</p>
@@ -300,6 +331,46 @@ let relojAviso;
 function avisar(t) {
   const a = $("#aviso"); (hoja.open ? hoja : document.body).append(a); a.textContent = t; a.classList.add("ver");
   clearTimeout(relojAviso); relojAviso = setTimeout(() => a.classList.remove("ver"), 2600);
+}
+
+/* ---------- Escuchar un fragmento (reproductor oficial de Spotify) ---------- */
+// Sin sesión de Spotify suena un fragmento de unos 30 segundos; con sesión puede sonar completa.
+let apiSpotify, control, pedido = 0;
+const cargarSpotify = () => apiSpotify ||= new Promise((ok, mal) => {
+  window.onSpotifyIframeApiReady = ok;
+  const g = document.createElement("script"); g.src = "https://open.spotify.com/embed/iframe-api/v1"; g.async = true;
+  g.onerror = () => mal(new Error("sin conexión")); setTimeout(() => mal(new Error("tardó demasiado")), 12000);
+  document.head.append(g);
+}).catch(e => { apiSpotify = null; throw e; });
+function marcar(id) {
+  if (sonando === id) return;
+  sonando = id;
+  document.querySelectorAll('[data-a="oir"]').forEach(b => {
+    const si = b.dataset.id === id, t = b.classList.contains("btn");
+    b.innerHTML = (si ? I.pausa : I.play) + (t ? (si ? "Pausar" : "Escuchar fragmento") : "");
+  });
+}
+let actual = null;
+async function oir(id) {
+  const c = CANCION.get(id), uri = "spotify:track:" + idSpotify(c), caja = $("#sonido"), yo = ++pedido;
+  if (control && actual === id) return control.togglePlay();
+  caja.hidden = false; document.body.classList.add("con-sonido");
+  if (control) { actual = id; control.loadUri(uri); control.play(); return marcar(id); }
+  avisar("Abriendo Spotify…");
+  try {
+    const api = await cargarSpotify(); if (yo !== pedido) return;
+    actual = id;
+    $("#marco").innerHTML = "<div></div>";
+    api.createController($("#marco").firstChild, { uri, width: "100%", height: 80, theme: "dark" }, ct => {
+      control = ct;
+      ct.addListener("ready", () => ct.play());
+      ct.addListener("playback_update", e => marcar(e.data.isPaused ? null : actual));
+    });
+  } catch { if (yo === pedido) { callar(); avisar("No se pudo conectar con Spotify. Revisa tu internet."); } }
+}
+function callar() {
+  pedido++; control?.destroy(); control = null; actual = null; marcar(null);
+  $("#marco").innerHTML = ""; $("#sonido").hidden = true; document.body.classList.remove("con-sonido");
 }
 
 /* ---------- Torneo ---------- */
@@ -335,7 +406,7 @@ function inicioTorneo() {
 }
 function carta(id, v) {
   const c = CANCION.get(id);
-  return `<div class="carta" ${tono(c.album)}>${motivo(c.album)}<button class="elegir" data-a="votar" data-v="${v}"><span class="gran">${esc(c.nombre)}</span><small>${esc(c.album.nombre)}</small></button>
+  return `<div class="carta" ${tono(c.album)}>${motivo(c.album)}<button class="elegir" data-a="votar" data-v="${v}"><span class="gran">${esc(c.nombre)}</span><small>${esc(c.album.nombre)}</small></button>${botonOir(c)}
     <button class="redondo" data-a="info" data-id="${esc(id)}" aria-label="Escuchar ${esc(c.nombre)}">${I.info}</button></div>`;
 }
 const duelo = j => `<div class="ronda" style="padding-top:10px"><h1 style="font-size:32px">${nombreRonda(j.ronda)}</h1><span>${j.de > 1 ? `Duelo ${j.n} de ${j.de}` : "Último duelo"}</span></div>
@@ -367,6 +438,7 @@ async function imagen(k) {
   const W = 1080, H = 1350, cv = document.createElement("canvas"); cv.width = W; cv.height = H;
   const x = cv.getContext("2d"), torneo = k === "torneo", disco = k.startsWith("album:") && ALBUM.get(k.slice(6));
   const camp = torneo && CANCION.get(jugar(E.torneo).campeona), al = torneo ? camp.album : disco;
+  const quien = E.perfil?.nombre;
   const fondo = al ? al.color : "#121016", t = al ? tinta(al) : "#f4f1ea";
   x.fillStyle = fondo; x.fillRect(0, 0, W, H);
   if (al) {
@@ -380,7 +452,7 @@ async function imagen(k) {
   };
   const T = '"Titulos",sans-serif', S = '"Texto",sans-serif', m = 80;
   if (torneo) {
-    txt("Mi canción campeona", m, 800, 44, W - 2 * m, S, 600);
+    txt(quien ? `La campeona de ${quien}` : "Mi canción campeona", m, 800, 44, W - 2 * m, S, 600);
     // título en hasta tres líneas
     let tam = 150, lin; const partir = () => { x.font = `800 ${tam}px ${T}`; lin = [""]; for (const p of camp.nombre.split(" ")) { const s = (lin.at(-1) + " " + p).trim(); if (x.measureText(s).width > W - 2 * m && lin.at(-1)) lin.push(p); else lin[lin.length - 1] = s; } return lin.length > 2 || lin.some(s => x.measureText(s).width > W - 2 * m); };
     while (partir() && tam > 60) tam -= 6;
@@ -389,7 +461,7 @@ async function imagen(k) {
   } else {
     const ids = lista(k).slice(0, 10), paso = 98;
     txt(disco ? disco.nombre : k === "discos" ? "Mis discos en orden" : "Mi Top 10", m, 160, 104, W - 2 * m, T, 800);
-    txt(disco ? `Mi ranking del disco · ${artista}` : artista, m, 218, 36, W - 2 * m, S, 400);
+    txt((quien ? `Ranking de ${quien} · ` : disco ? "Mi ranking del disco · " : "") + artista, m, 218, 36, W - 2 * m, S, 400);
     ids.forEach((id, i) => {
       const c = k === "discos" ? ALBUM.get(id) : CANCION.get(id), y = 318 + i * paso;
       txt(String(i + 1), m, y, 66, 90, T, 800);
@@ -416,7 +488,8 @@ async function compartir(k) {
 /* ---------- Acciones ---------- */
 let votando = false;
 const ACCIONES = {
-  ajustes, cerrar: () => hoja.close(),
+  ajustes, perfil, callar, cerrar: () => hoja.close(),
+  oir: b => { if (hoja.open) hoja.close(); oir(b.dataset.id); },
   info: b => info(b.dataset.id || b.closest("li").dataset.id, b.dataset.k),
   subir: b => mueve(b, -1), bajar: b => mueve(b, 1),
   compartir: b => compartir(b.dataset.k),
