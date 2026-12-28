@@ -112,7 +112,7 @@ body.arrastrando { -webkit-user-select: none; user-select: none; }
 #sonido { position: fixed; z-index: 6; left: 50%; bottom: var(--nav); transform: translateX(-50%); width: 100%; max-width: 600px; padding: 8px 4px 8px 10px; display: flex; align-items: center; background: var(--panel); border-top: 1px solid var(--linea); }
 #sonido[hidden] { display: none; }
 #marco { flex: 1; min-width: 0; height: 80px; }
-#marco iframe { display: block; width: 100%; height: 80px; border: 0; }
+#marco iframe { display: block; border-radius: 12px; color-scheme: normal; width: 100%; height: 80px; border: 0; }
 body.con-sonido { padding-bottom: calc(var(--nav) + 110px); }
 .con-sonido #aviso { bottom: calc(var(--nav) + 110px); }
 .campos { display: grid; grid-template-columns: 1fr 1fr; gap: 14px 10px; margin-top: 18px; }
