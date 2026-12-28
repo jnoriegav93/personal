@@ -53,7 +53,7 @@ $("btnVarias").onclick = () => {
   const l = pistas.filter(p => p.codigo).map(p => p.codigo);
   if (!l.length) return;
   l.forEach((c, i) => aceptar(c, 1, i < l.length - 1));
-  avisar(`${l.length} a la lista: ${l.join(", ")}. Cambia las figuras antes de volver a agregar`, "ok");
+  marcar("varias"); avisar(`${l.length} a la lista: ${l.join(", ")}. Cambia las figuras antes de volver a agregar`, "ok");
   pistas = []; mirarVarias();
 };
 
@@ -66,118 +66,20 @@ function textoCompartir() {
   if ($("cEnlace").checked && a.total) p.push(`Compara con tu álbum: ${enlaceCambio()}`);
   return p.join("\n\n");
 }
-const mirarCompartir = () => { $("cTexto").value = textoCompartir(); };
-$("btnCompartir").onclick = () => {
+function abrirCompartir(que) {
   if (!album()) return editarAlbum(null);
   $("cSinTotal").hidden = !!album().total; $("cFila").hidden = !album().total;
-  if (!album().total) $("cQue").value = "repetidas";
-  mirarCompartir(); $("dCompartir").showModal();
-};
+  $("cQue").value = album().total ? que : "repetidas";
+  mirarCompartir(); $("dCompartir").showModal(); marcar("compartir");
+}
+const mirarCompartir = () => { $("cTexto").value = textoCompartir(); };
+$("btnCompartir").onclick = () => abrirCompartir("ambas");
 $("cQue").onchange = $("cEnlace").onchange = mirarCompartir;
-$("cWhats").onclick = () => window.open("https://wa.me/?text=" + encodeURIComponent($("cTexto").value), "_blank", "noopener");
+$("cWhats").onclick = () => whatsapp($("cTexto").value);
 $("cOtras").hidden = !navigator.share;
 $("cOtras").onclick = () => navigator.share({ text: $("cTexto").value }).catch(() => {});
 $("cCopiar").onclick = async () => { try { await navigator.clipboard.writeText($("cTexto").value); avisar("Lista copiada", "ok"); } catch { avisar("No se pudo copiar. Selecciona el texto y cópialo a mano"); } };
 $("cCerrar").onclick = () => $("dCompartir").close();
-
-/* ---------- Intercambio ----------
-   El código lleva: versión, álbum, total, y un bit por figura (la tengo / la tengo repetida). */
-const aB64 = b => btoa(String.fromCharCode(...b)).replace(/\+/g, "-").replace(/\//g, "_").replace(/=+$/, "");
-const deB64 = t => Uint8Array.from(atob(t.replace(/-/g, "+").replace(/_/g, "/")), c => c.charCodeAt(0));
-function codigoCambio() {
-  const a = album(), n = Math.ceil(a.total / 8), tengo = new Uint8Array(n), rep = new Uint8Array(n);
-  for (let i = 0; i < a.total; i++) { const c = cantidad(String(i + 1)); if (c) tengo[i >> 3] |= 1 << (i & 7); if (c > 1) rep[i >> 3] |= 1 << (i & 7); }
-  return ["1", encodeURIComponent(a.plantilla ? "@" + a.plantilla : a.nombre), a.total, aB64(tengo), aB64(rep)].join("~");
-}
-const enlaceCambio = () => location.origin + location.pathname + "#cambio=" + codigoCambio();
-function leerCambio(texto) {
-  try {
-    const [v, n, t, h, r] = texto.split("#cambio=")[1].split("~"), total = +t;
-    if (v !== "1" || !Number.isInteger(total) || total < 1 || total > 2000) return null;
-    const tengo = deB64(h), rep = deB64(r), largo = Math.ceil(total / 8), nombre = decodeURIComponent(n).slice(0, 60);
-    if (tengo.length !== largo || rep.length !== largo) return null;
-    const saca = b => Array.from({ length: total }, (_, i) => i).filter(i => b[i >> 3] >> (i & 7) & 1).map(i => String(i + 1));
-    return { nombre, total, tengo: new Set(saca(tengo)), rep: saca(rep) };
-  } catch { return null; }
-}
-const script = src => new Promise((ok, mal) => { if (document.querySelector(`script[src="${src}"]`)?.dataset.ok) return ok(); const s = crear("script", { src }); s.onload = () => { s.dataset.ok = 1; ok(); }; s.onerror = () => { s.remove(); mal(new Error("No se pudo cargar el módulo de códigos QR.")); }; document.head.append(s); });
-
-$("btnCambio").onclick = async () => {
-  if (!album()) return editarAlbum(null);
-  if (!album().total) { avisar("Falta el total de figuras para poder comparar", "falta"); return editarAlbum(album()); }
-  verCambio("mio"); $("dCambio").showModal();
-  try {
-    await script("lib/qrcode.js");
-    const q = qrcode(0, "L"); q.addData(enlaceCambio()); q.make();
-    const n = q.getModuleCount(), c = $("qrMio"), e = Math.max(4, Math.floor(900 / (n + 8))), x = c.getContext("2d");
-    c.width = c.height = (n + 8) * e; x.fillStyle = "#fff"; x.fillRect(0, 0, c.width, c.height); x.fillStyle = "#000";
-    for (let i = 0; i < n; i++) for (let j = 0; j < n; j++) if (q.isDark(i, j)) x.fillRect((j + 4) * e, (i + 4) * e, e, e);
-  } catch (err) { console.error(err); avisar(err.message); }
-};
-function verCambio(p) { for (const x of ["mio", "leer", "res"]) $("k-" + x).hidden = x !== p; if (p !== "leer") pararQR(); $("dCambio").scrollTop = 0; }
-let qrFlujo = null;
-function pararQR() { qrFlujo?.getTracks().forEach(t => t.stop()); qrFlujo = null; }
-$("kEscanear").onclick = async () => {
-  verCambio("leer"); poner($("kEstado"), "Apunta al código QR de la otra persona", "falta");
-  try {
-    let lee;
-    if (globalThis.BarcodeDetector && (await BarcodeDetector.getSupportedFormats()).includes("qr_code")) { const d = new BarcodeDetector({ formats: ["qr_code"] }); lee = async c => (await d.detect(c))[0]?.rawValue; }
-    else { await script("lib/jsQR.js"); lee = async (c, x) => jsQR(x.getImageData(0, 0, c.width, c.height).data, c.width, c.height)?.data; }
-    const mio = qrFlujo = await navigator.mediaDevices.getUserMedia({ audio: false, video: { facingMode: { ideal: "environment" }, width: { ideal: 1280 } } });
-    if ($("k-leer").hidden || !$("dCambio").open) return pararQR();
-    const v = $("kVideo"); v.srcObject = mio; await v.play();
-    const c = document.createElement("canvas"), x = c.getContext("2d", { willReadFrequently: true });
-    while (qrFlujo === mio) {
-      if (v.videoWidth) {
-        const k = Math.min(1, 900 / Math.max(v.videoWidth, v.videoHeight)); c.width = v.videoWidth * k; c.height = v.videoHeight * k; x.drawImage(v, 0, 0, c.width, c.height);
-        const t = await lee(c, x);
-        if (t && qrFlujo === mio) { const d = leerCambio(t); if (d) return comparar(d); poner($("kEstado"), "Ese QR no es de Álbum de figuras", "error"); }
-      }
-      await new Promise(r => setTimeout(r, 120));
-    }
-  } catch (e) { console.error(e); pararQR(); poner($("kEstado"), mensajeError(e), "error"); }
-};
-let cambio = null;
-function comparar(d) {
-  const p = PLANTILLAS.find(p => "@" + p.id === d.nombre), igual = s => s.trim().toLowerCase(), nombre = p?.nombre ?? d.nombre;
-  const a = bd.albumes.find(a => p ? a.plantilla === p.id : igual(a.nombre) === igual(d.nombre));
-  if (!a) { pararQR(); return avisar(`No tienes el álbum "${nombre}". Agrégalo en Inicio para comparar`); }
-  if (a !== album()) { bd.activo = a.id; guardar(); limpiarResultado(); pintar(); }
-  const mio = a.total ?? d.total;
-  cambio = { recibo: new Set(), doy: new Set() };
-  const recibir = d.rep.filter(c => +c <= mio && !cantidad(c)), dar = codigos().filter(c => /^\d+$/.test(c) && +c <= d.total && cantidad(c) > 1 && !d.tengo.has(c));
-  verCambio("res"); if (!$("dCambio").open) $("dCambio").showModal();
-  $("kTitulo").textContent = nombre;
-  $("kOtro").textContent = `La otra persona tiene ${d.tengo.size} de ${d.total}.`;
-  $("kDistinto").hidden = !a.total || a.total === d.total; $("kDistinto").textContent = `Los totales no coinciden: tú tienes ${a.total} y la otra persona ${d.total}. Revisen cuál es el correcto`;
-  const fichas = (el, l, set) => $(el).replaceChildren(...(l.length ? l.map(c => { const b = crear("button", { type: "button", textContent: c }); b.setAttribute("aria-pressed", false); b.onclick = () => { set.has(c) ? set.delete(c) : set.add(c); b.setAttribute("aria-pressed", set.has(c)); mirarCambio(); }; return b; }) : [crear("p", { textContent: "Ninguna por ahora." })]));
-  $("kNR").textContent = recibir.length; $("kND").textContent = dar.length;
-  fichas("kRecibo", recibir, cambio.recibo); fichas("kDoy", dar, cambio.doy);
-  $("kAplicar").hidden = $("kResumen").hidden = !recibir.length && !dar.length;
-  mirarCambio();
-}
-function mirarCambio() {
-  const r = cambio.recibo.size, d = cambio.doy.size;
-  $("kAplicar").disabled = !(r + d);
-  poner($("kResumen"), r + d ? `Recibes ${r} y das ${d}` : "Falta tocar las figuras que van a cambiar", r + d ? "ok" : "falta");
-}
-$("kAplicar").onclick = () => {
-  const inv = album().inventario;
-  for (const c of cambio.recibo) inv[c] = (inv[c] ?? 0) + 1;
-  for (const c of cambio.doy) if (--inv[c] <= 0) delete inv[c];
-  anotar(cambio.recibo.size, 0);
-  const t = `Intercambio registrado: recibiste ${cambio.recibo.size} y diste ${cambio.doy.size}`;
-  guardar(); limpiarResultado(); pintar(); $("dCambio").close(); avisar(t, "ok");
-};
-$("kCerrar").onclick = () => $("dCambio").close();
-$("kMio").onclick = () => $("btnCambio").click();
-$("dCambio").addEventListener("close", pararQR);
-function abrirEnlace() {
-  if (!location.hash.startsWith("#cambio=")) return;
-  const d = leerCambio(location.hash); history.replaceState(null, "", location.pathname + location.search);
-  if (d) comparar(d); else avisar("Ese enlace de intercambio está incompleto o dañado");
-}
-addEventListener("hashchange", abrirEnlace);
 
 /* ---------- Estadísticas ---------- */
 $("btnStats").onclick = () => {
@@ -186,8 +88,8 @@ $("btnStats").onclick = () => {
 };
 $("sSobre").oninput = () => { const n = +$("sSobre").value; if (n >= 1 && n <= 50) { album().porSobre = n; guardar(); } mirarStats(); };
 function mirarStats() {
-  const a = album(), v = Object.values(a.inventario), dist = codigos().filter(c => cantidad(c)).length, total = v.reduce((s, n) => s + n, 0), T = a.total, por = a.porSobre ?? 5;
-  const faltan = T ? codigos().filter(c => /^\d+$/.test(c) && !cantidad(c)).length : 0, dato = (n, t) => crear("div", {}, crear("b", { textContent: n }), crear("span", { textContent: t }));
+  const a = album(), v = Object.values(a.inventario), dist = codigos().filter(c => cantidad(c)).length, total = v.reduce((s, n) => s + n, 0), k = contarAlbum(a), T = k.total, por = a.porSobre ?? 5;
+  const faltan = k.faltan, dato = (n, t) => crear("div", {}, crear("b", { textContent: n }), crear("span", { textContent: t }));
   const num = n => Math.round(n).toLocaleString("es");
   $("sCifras").replaceChildren(...(T ? [dato(`${Math.round((T - faltan) / T * 100)} %`, "completo")] : []), dato(num(total), "figuras en total"), dato(num(total - dist), "repetidas"));
   $("sSinTotal").hidden = !!T; $("sEstima").hidden = !T;
@@ -207,6 +109,7 @@ $("sCerrar").onclick = () => $("dStats").close();
 /* ---------- Compartir la copia (Drive, correo…) ---------- */
 const archivoCopia = () => new File([JSON.stringify(bd)], `figuras-${new Date().toLocaleDateString("sv")}.json`, { type: "application/json" });
 $("btnEnviarCopia").onclick = async () => {
+  marcar("copia");
   const f = archivoCopia(), txt = new File([f], f.name + ".txt", { type: "text/plain" }); // algunos teléfonos solo comparten texto
   const files = [f, txt].find(x => navigator.canShare?.({ files: [x] }));
   if (!files) { avisar("Este navegador no puede enviar archivos. Se descargará la copia", "falta"); return $("btnExportar").click(); }

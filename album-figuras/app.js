@@ -30,9 +30,14 @@ let bd = { version: 1, albumes: [], activo: null, modo: "agregar" };
 try { bd = JSON.parse(localStorage.getItem(CLAVE)) ?? bd; } catch { /* primera vez */ }
 function guardar() {
   try { localStorage.setItem(CLAVE, JSON.stringify(bd)); return true; }
-  catch { avisar("No se pudo guardar: el almacenamiento está lleno o bloqueado. Exporta una copia desde Inventario."); return false; }
+  catch { avisar("No se pudo guardar: el almacenamiento está lleno o bloqueado. Exporta una copia desde Perfil."); return false; }
 }
 const album = () => bd.albumes.find(a => a.id === bd.activo);
+const marcar = (que, n = 1) => { const m = bd.marcas ??= {}; if (!m[que]) { m[que] = n; guardar(); } }; // hechos que cuentan para los logros
+/* Stickers del álbum: los numerados (1…total) y los especiales con código aparte (E1, E2…). */
+const aparte = a => (a.tipos ?? []).filter(t => t.modo === "aparte");
+const esperados = a => [...Array.from({ length: a.total ?? 0 }, (_, i) => String(i + 1)), ...aparte(a).flatMap(t => Array.from({ length: t.cantidad }, (_, i) => t.prefijo + (i + 1)))];
+const tipoDe = (a, c) => (a.tipos ?? []).find(t => t.modo === "aparte" ? c.startsWith(t.prefijo) && /^\d+$/.test(c.slice(t.prefijo.length)) : t.numeros.includes(c));
 const cantidad = c => album()?.inventario[c] ?? 0;
 function sumar(codigo, n) {
   const inv = album().inventario, v = Math.max(0, (inv[codigo] ?? 0) + n);
@@ -57,7 +62,11 @@ if (bd.albumes.map(a => incluirPlantilla(a)).some(Boolean)) guardar();
 // Código leído → código válido del álbum, o "".
 function normalizar(texto, tipo) {
   const t = texto.toUpperCase().replace(/[^A-Z0-9]/g, "");
-  if (tipo === "alfa") return t.length <= 8 && /\d/.test(t) ? t.replace(/^0+(?=\d)/, "") : "";
+  if (tipo === "alfa") {
+    if (t.length > 8 || !/\d/.test(t)) return "";
+    const c = t.replace(/^([A-Z]*)0+(?=\d)/, "$1"), a = album();
+    return !a?.total || a.formatos.some(f => f.tipo === "alfa") || esperados(a).includes(c) ? c : "";
+  }
   if (!/^\d{1,4}$/.test(t)) return "";
   const n = +t, total = album()?.total;
   return n >= 1 && (!total || n <= total) ? String(n) : "";
@@ -280,15 +289,15 @@ async function leerCuadro() {
   }
   iguales = codigo === candidato ? iguales + puntos : puntos;
   candidato = codigo;
-  if (iguales >= PUNTOS && codigo !== contado) { contado = codigo; aceptar(codigo); }
+  if (iguales >= PUNTOS && codigo !== contado) { contado = codigo; aceptar(codigo); marcar("camara"); }
   const listo = codigo === contado;
   pintar(listo ? "ok" : "falta"); chips("ok", "ok", listo ? "ok" : "falta");
   decir(listo ? `${que}. Número ${codigo} leído. Retírala y pon la siguiente` : `${que}. Leyendo ${codigo}, mantén firme`, listo ? "ok" : "falta");
 }
 
 // Historial por día, para las estadísticas.
-function anotar(n, r) {
-  const h = album().historial ??= {}, d = new Date().toLocaleDateString("sv"), x = h[d] ??= { n: 0, r: 0 };
+function anotar(n, r, a = album()) {
+  const h = a.historial ??= {}, d = new Date().toLocaleDateString("sv"), x = h[d] ??= { n: 0, r: 0 };
   x.n += n; x.r += r;
 }
 
@@ -320,6 +329,7 @@ function resumir(l) { // cuántas son nuevas, en el orden en que se leyeron
 }
 function pintarTemporal() {
   const l = temporal(), { nueva, n, total, r } = resumir(l);
+  $("tarjetaPend").hidden = !total; $("pendTexto").textContent = `${total} por agregar`;
   $("tTotal").textContent = total; $("tResumen").textContent = l.length ? contar(n, r) : "Lo que escanees, escribas o dictes aparecerá aquí";
   $("tabla").hidden = $("tAcciones").hidden = !l.length;
   $("tFilas").replaceChildren(...l.map((x, i) => {
@@ -607,67 +617,128 @@ $("archivoMuestra").onchange = async e => {
 };
 
 /* ---------- Álbumes ---------- */
-let editando = null;
+let editando = null, tiposEd = [], postersEd = [];
 function editarAlbum(a, nombre) {
   editando = a;
-  $("tituloAlbum").textContent = a ? "Editar álbum" : "Nuevo álbum";
+  $("tituloAlbum").textContent = a ? "Gestionar álbum" : "Nuevo álbum";
   $("aNombre").value = a?.nombre ?? nombre ?? "";
-  $("aTotal").value = a?.total ?? ""; $("aVoz").checked = !!a?.voz; $("aBorrar").hidden = !a; mirarAlbum();
-  $("dAlbum").showModal();
+  $("aTotal").value = a?.total ?? ""; $("aVoz").checked = !!a?.voz; $("aMas").hidden = !a; $("aError").hidden = true;
+  $("aFormatos").textContent = `Formatos de lectura (${a?.formatos.filter(sirve).length ?? 0})`;
+  tiposEd = (a?.tipos ?? []).map(t => ({ ...t, texto: t.modo === "dentro" ? comprimir(t.numeros) : "" })); postersEd = (a?.posters ?? []).map(p => ({ ...p }));
+  pintarTiposEd(); pintarPostersEd(); mirarAlbum();
+  document.querySelectorAll("#dAlbum details").forEach(d => d.open = false);
+  $("dAlbum").showModal(); $("dAlbum").scrollTop = 0;
 }
 const mirarAlbum = () => { $("aIncluidos").hidden = !plantillaDe($("aNombre").value); $("aSinTotal").hidden = !!$("aTotal").value; };
 $("aNombre").oninput = $("aTotal").oninput = mirarAlbum;
-$("fAlbum").onsubmit = () => {
-  const nombre = $("aNombre").value.trim() || "Sin nombre", total = +$("aTotal").value || null;
-  if (editando) Object.assign(editando, { nombre, total });
-  else { const a = { id: nuevoId(), nombre, total, formatos: [], inventario: {} }; bd.albumes.push(a); bd.activo = a.id; limpiarResultado(); }
-  const nuevo = !editando; if (nuevo) editando = album();
-  editando.voz = $("aVoz").checked; if (!editando.voz) Voz.detener(vozCambio);
-  incluirPlantilla(editando); guardar(); pintar();
-  if (nuevo) irA("Escanear");
+// "10-12, 35" ↔ ["10","11","12","35"]
+function expandir(t) {
+  const l = new Set();
+  for (const p of t.split(/[,;\s]+/).filter(Boolean)) {
+    const m = /^(\d{1,4})(?:-(\d{1,4}))?$/.exec(p); if (!m) return null;
+    const a = +m[1], b = +(m[2] ?? m[1]); if (a < 1 || b < a || b > 2000) return null;
+    for (let i = a; i <= b; i++) l.add(i);
+  }
+  return [...l].sort((a, b) => a - b).map(String);
+}
+function comprimir(l) {
+  const n = l.map(Number), p = [];
+  for (let i = 0, j; i < n.length; i = j + 1) { for (j = i; n[j + 1] === n[j] + 1;) j++; p.push(j > i ? `${n[i]}-${n[j]}` : n[i]); }
+  return p.join(", ");
+}
+const quitarFila = (l, x, f) => crear("button", { type: "button", textContent: "✕", className: "redondo", ariaLabel: "Quitar", onclick: () => { l.splice(l.indexOf(x), 1); f(); } });
+function pintarTiposEd() {
+  $("nTipos").textContent = tiposEd.length || "";
+  $("tiposEd").replaceChildren(...tiposEd.map(t => {
+    const nombre = crear("input", { value: t.nombre, placeholder: "Nombre, ej.: Brillantes", maxLength: 30, ariaLabel: "Nombre del tipo", oninput: e => t.nombre = e.target.value });
+    const modo = crear("select", { className: "todo", ariaLabel: "Dónde están", onchange: e => { t.modo = e.target.value; pintarTiposEd(); } }, crear("option", { value: "dentro", textContent: "Dentro de la numeración" }), crear("option", { value: "aparte", textContent: "Con código aparte" })); modo.value = t.modo;
+    const f = crear("div", { className: "filaEd" }, nombre, quitarFila(tiposEd, t, pintarTiposEd), modo);
+    if (t.modo === "dentro") f.append(crear("input", { className: "todo", value: t.texto ?? "", placeholder: "Números, ej.: 10-20, 35", ariaLabel: "Números", oninput: e => t.texto = e.target.value }));
+    else f.append(crear("div", { className: "par" }, crear("input", { value: t.prefijo ?? "", placeholder: "Letras, ej.: E", maxLength: 4, ariaLabel: "Letras del código", oninput: e => t.prefijo = e.target.value }), crear("input", { type: "number", min: 1, max: 300, inputMode: "numeric", value: t.cantidad ?? "", placeholder: "Cantidad", ariaLabel: "Cantidad", oninput: e => t.cantidad = +e.target.value })));
+    return f;
+  }));
+}
+function pintarPostersEd() {
+  $("nPosters").textContent = postersEd.length || "";
+  $("postersEd").replaceChildren(...postersEd.map(p => crear("div", { className: "filaEd" }, crear("input", { value: p.nombre, placeholder: "Nombre del modelo", maxLength: 40, ariaLabel: "Nombre del póster", oninput: e => p.nombre = e.target.value }), quitarFila(postersEd, p, pintarPostersEd))));
+}
+$("masTipo").onclick = () => { tiposEd.push({ id: nuevoId(), nombre: "", modo: "dentro", texto: "" }); pintarTiposEd(); };
+$("masPoster").onclick = () => { postersEd.push({ id: nuevoId(), nombre: "", n: 0 }); pintarPostersEd(); };
+// Convierte lo escrito en tipos válidos, o lanza el mensaje de error.
+function leerTipos(total) {
+  const usados = new Set();
+  return tiposEd.map(t => {
+    const nombre = t.nombre.trim(); if (!nombre) throw new Error("Falta el nombre de un tipo de sticker especial");
+    if (t.modo === "dentro") {
+      const numeros = expandir(t.texto ?? "");
+      if (!numeros?.length) throw new Error(`Revisa los números de "${nombre}". Escríbelos así: 10-20, 35`);
+      if (total && +numeros.at(-1) > total) throw new Error(`"${nombre}" incluye el ${numeros.at(-1)}, pero el álbum llega hasta ${total}`);
+      return { id: t.id, nombre, modo: "dentro", numeros };
+    }
+    const prefijo = (t.prefijo ?? "").trim().toUpperCase();
+    if (!/^[A-Z]{1,4}$/.test(prefijo)) throw new Error(`Falta el código de "${nombre}": de 1 a 4 letras, por ejemplo E`);
+    if (usados.has(prefijo)) throw new Error(`Dos tipos usan el código ${prefijo}. Cambia uno`); usados.add(prefijo);
+    if (!Number.isInteger(t.cantidad) || t.cantidad < 1 || t.cantidad > 300) throw new Error(`Falta la cantidad de "${nombre}" (de 1 a 300)`);
+    return { id: t.id, nombre, modo: "aparte", prefijo, cantidad: t.cantidad };
+  });
+}
+$("fAlbum").onsubmit = e => {
+  e.preventDefault();
+  const nombre = $("aNombre").value.trim() || "Sin nombre", total = +$("aTotal").value || null, posters = postersEd.map(p => ({ ...p, nombre: p.nombre.trim() })).filter(p => p.nombre);
+  let tipos; try { tipos = leerTipos(total); } catch (err) { $("aError").textContent = err.message; $("aError").hidden = false; $("aError").scrollIntoView({ block: "center" }); return; }
+  const nuevo = !editando;
+  if (nuevo) { editando = { id: nuevoId(), nombre, total, formatos: [], inventario: {} }; bd.albumes.push(editando); bd.activo = editando.id; limpiarResultado(); }
+  Object.assign(editando, { nombre, total, tipos, posters, voz: $("aVoz").checked }); if (!editando.voz) Voz.detener(vozCambio);
+  incluirPlantilla(editando); guardar(); pintar(); $("dAlbum").close();
+  if (nuevo) { irA("Inventario"); avisar("Álbum listo. Toca + para agregar tus figuras", "ok"); }
 };
+$("dAlbum").addEventListener("input", () => { $("aError").hidden = true; });
 $("aCancelar").onclick = () => $("dAlbum").close();
+$("aFormatos").onclick = () => { const a = editando; $("dAlbum").close(); seleccionar(a); irA("Formatos"); };
 $("aBorrar").onclick = () => {
   if (!confirm(`¿Eliminar "${editando.nombre}" con sus formatos e inventario? No se puede deshacer.`)) return;
-  bd.albumes = bd.albumes.filter(a => a !== editando); bd.activo = bd.albumes[0]?.id ?? null;
-  guardar(); limpiarResultado(); pintar(); $("dAlbum").close();
+  bd.albumes = bd.albumes.filter(a => a !== editando); if (!album()) bd.activo = bd.albumes[0]?.id ?? null;
+  guardar(); limpiarResultado(); pintar(); $("dAlbum").close(); irA("Inicio");
 };
-$("btnNuevoAlbum").onclick = () => editarAlbum(null);
-$("btnAlbum").onclick = () => editarAlbum(album());
-$("selAlbum").onchange = e => { if (e.target.value === "nuevo") { pintar(); return editarAlbum(null); } bd.activo = e.target.value; Voz.detener(vozCambio); guardar(); limpiarResultado(); pintar(); };
+$("selAlbum").onchange = e => { bd.activo = e.target.value; Voz.detener(vozCambio); guardar(); limpiarResultado(); pintar(); };
 
 /* ---------- Vistas ---------- */
 const orden = (a, b) => a.localeCompare(b, "es", { numeric: true });
-function codigos() {
-  const a = album(); if (!a) return [];
-  return [...new Set([...Array.from({ length: a.total ?? 0 }, (_, i) => String(i + 1)), ...Object.keys(a.inventario)])].sort(orden);
-}
-const filtrados = () => { const f = $("filtro").value; return codigos().filter(c => f === "todas" || (f === "faltan" ? !cantidad(c) : cantidad(c) > 1)); };
+function codigos() { const a = album(); return a ? [...new Set([...esperados(a), ...Object.keys(a.inventario)])].sort(orden) : []; }
+const filtrados = () => { const f = $("filtro").value, a = album(); return codigos().filter(c => f === "todas" || (f === "faltan" ? !cantidad(c) : f === "repetidas" ? cantidad(c) > 1 : tipoDe(a, c)?.id === f)); };
 function pintarInventario() {
-  const a = album(), inv = Object.values(a?.inventario ?? {}), rep = inv.reduce((s, n) => s + n - 1, 0);
+  const a = album(), k = a ? contarAlbum(a) : { distintas: 0, rep: 0, total: 0 }, f = $("filtro"), antes = f.value;
   const cifra = (n, t) => crear("div", {}, crear("b", { textContent: n }), crear("span", { textContent: t }));
-  $("cifras").replaceChildren(cifra(inv.length + (a?.total ? ` de ${a.total}` : ""), "distintas"), cifra(rep, "repetidas"),
-    ...(a?.total ? [cifra(codigos().filter(c => !cantidad(c)).length, "faltan")] : []));
-  const k = a && contarAlbum(a);
-  $("progreso").style.width = k?.total ? `${k.tengo / k.total * 100}%` : "0"; $("progresoT").textContent = k?.total ? porcentaje(k.tengo, k.total) : "";
+  $("cifras").replaceChildren(cifra(k.total ? `${k.tengo} de ${k.total}` : k.distintas, "distintas"), cifra(k.rep, "repetidas"), ...(k.total ? [cifra(k.faltan, "faltan")] : []));
+  $("progreso").style.width = k.total ? `${k.tengo / k.total * 100}%` : "0"; $("progresoT").textContent = k.total ? porcentaje(k.tengo, k.total) : "";
   $("sinTotal").hidden = !a || !!a.total;
-  const lista = filtrados();
-  $("rejilla").replaceChildren(...(lista.length ? lista.map(c => {
-    const n = cantidad(c), b = crear("button", { className: n ? "tengo" : "", ariaLabel: n ? `${c}: tienes ${n}` : `${c}: te falta` }, c);
+  f.replaceChildren(...[["todas", "Todas"], ["faltan", "Faltan"], ["repetidas", "Repetidas"], ...(a?.tipos ?? []).map(t => [t.id, t.nombre])].map(([v, t]) => crear("option", { value: v, textContent: t }))); f.value = antes; if (f.selectedIndex < 0) f.value = "todas";
+  $("leyEsp").hidden = !a?.tipos?.length;
+  const lista = filtrados(), piezas = []; let grupo = null;
+  for (const c of lista) {
+    const t = tipoDe(a, c), g = t?.modo === "aparte" ? t.nombre : "";
+    if (g !== grupo) { if (g) piezas.push(crear("h3", { textContent: g })); grupo = g; }
+    const n = cantidad(c), b = crear("button", { className: (n ? "tengo" : "") + (t ? " esp" : ""), ariaLabel: `${c}${t ? `, ${t.nombre}` : ""}: ${n ? `tienes ${n}` : "te falta"}` }, c);
     if (n > 1) b.append(crear("small", { textContent: "×" + n }));
     b.onclick = () => {
       const ver = () => { $("qValor").textContent = cantidad(c); $("qMenos").disabled = !cantidad(c); };
-      $("qTitulo").textContent = `Figura ${c}: ¿cuántas tienes?`; ver();
+      $("qTitulo").textContent = `Figura ${c}${t ? ` (${t.nombre})` : ""}: ¿cuántas tienes?`; ver();
       $("qMas").onclick = () => { sumar(c, 1); ver(); }; $("qMenos").onclick = () => { sumar(c, -1); ver(); };
       $("dCantidad").showModal();
     };
-    return b;
-  }) : [crear("p", { textContent: a ? "No hay figuras en esta lista." : "Crea un álbum para empezar." })]));
+    piezas.push(b);
+  }
+  $("rejilla").replaceChildren(...(piezas.length ? piezas : [crear("p", { textContent: a ? "No hay figuras en esta lista." : "Agrega un álbum en Inicio para empezar." })]));
+  const ps = a?.posters ?? []; $("tarjetaPosters").hidden = !ps.length;
+  $("listaPosters").replaceChildren(...ps.map(p => {
+    const poner = d => { p.n = Math.max(0, (p.n ?? 0) + d); guardar(); pintarInventario(); };
+    return crear("li", {}, crear("span", { className: p.n ? "t-ok" : "t-falta", textContent: `${p.n ? "✓" : "!"} ${p.nombre}` }), crear("button", { textContent: "−", className: "redondo", ariaLabel: `Quitar ${p.nombre}`, disabled: !p.n, onclick: () => poner(-1) }), crear("output", { textContent: p.n ?? 0 }), crear("button", { textContent: "+", className: "redondo", ariaLabel: `Agregar ${p.nombre}`, onclick: () => poner(1) }));
+  }));
 }
 function pintar() {
   const a = album();
-  $("selAlbum").replaceChildren(...(bd.albumes.length ? bd.albumes.map(x => crear("option", { value: x.id, textContent: x.nombre, selected: x === a })).concat(crear("option", { value: "nuevo", textContent: "+ Nuevo álbum" })) : [crear("option", { textContent: "Sin álbumes" })]));
-  $("btnAlbum").hidden = !a; $("btnNuevoAlbum").hidden = !!a;
+  $("selAlbum").replaceChildren(...(bd.albumes.length ? bd.albumes.map(x => crear("option", { value: x.id, textContent: x.nombre, selected: x === a })) : [crear("option", { textContent: "Sin álbumes" })]));
+  $("cabecera").hidden = !a;
   $("selFormato").replaceChildren(crear("option", { value: "", textContent: "Automático" }), ...(a?.formatos ?? []).filter(sirve).map(f => crear("option", { value: f.id, textContent: f.nombre })));
   $("listaFormatos").replaceChildren(...(a?.formatos ?? []).map(f => {
     const quitar = crear("button", { textContent: "Quitar" });
@@ -684,10 +755,10 @@ function pintar() {
     estado("Falta activar la cámara", false));
   const p = a && plantillaDe(a.nombre);
   $("btnRestaurar").hidden = !p || p.formatos.every(f => a.formatos.some(x => x.id === f.id));
-  pintarInventario(); pintarTemporal(); pintarInicio();
+  pintarInventario(); pintarTemporal(); pintarInicio(); pintarCambiar(); pintarPerfil();
 }
 $("btnRestaurar").onclick = () => { incluirPlantilla(album(), true); guardar(); pintar(); };
-$("btnAyuda").onclick = $("btnAyuda2").onclick = () => Tutorial.abrir();
+$("btnAyuda").onclick = () => Tutorial.abrir();
 $("dTutorial").addEventListener("close", () => { bd.visto = true; guardar(); });
 $("qListo").onclick = () => $("dCantidad").close();
 $("filtro").onchange = pintarInventario;
@@ -709,24 +780,39 @@ $("fManual").onsubmit = e => {
   if (!c) return avisar("Ese código no es válido para este álbum.");
   sumar(c, 1); $("manual").value = "";
 };
-function irA(vista) {
-  const orden = { Inicio: 0, Escanear: 1, Inventario: 3, Formatos: 4 };
-  document.querySelector("nav").style.setProperty("--i", orden[vista]);
-  document.querySelectorAll("nav [data-v]").forEach(x => x.dataset.v === vista ? x.setAttribute("aria-current", "page") : x.removeAttribute("aria-current"));
-  for (const v of ["Inicio", "Escanear", "Inventario", "Formatos"]) $("v" + v).hidden = v !== vista;
-  $("cabecera").hidden = vista === "Inicio";
-  if (vista !== "Escanear") { if (activo) pausar(); cerrarCamara(); salirCaptura(); Voz.detener(vozCambio); }
-  scrollTo(0, 0);
+let vista = "Inicio", previa = "Inicio";
+function irA(v) {
+  if (v !== vista) { if (vista !== "Formatos" && vista !== "Escanear") previa = vista; vista = v; }
+  const nav = document.querySelector("nav"), i = { Inicio: 0, Formatos: 0, Inventario: 1, Escanear: 2, Cambiar: 3, Perfil: 4 }[v];
+  nav.style.setProperty("--i", i); nav.classList.toggle("escaneando", v === "Escanear");
+  document.querySelectorAll("nav [data-v]").forEach(x => x.dataset.v === v || (v === "Formatos" && x.dataset.v === "Inicio") ? x.setAttribute("aria-current", "page") : x.removeAttribute("aria-current"));
+  for (const x of ["Inicio", "Escanear", "Inventario", "Formatos", "Cambiar", "Perfil"]) $("v" + x).hidden = x !== v;
+  $("btnAtras").hidden = v !== "Escanear" && v !== "Formatos"; $("logoCab").hidden = !$("btnAtras").hidden;
+  if (v !== "Escanear") { if (activo) pausar(); cerrarCamara(); salirCaptura(); Voz.detener(vozCambio); }
+  if (v === "Cambiar") pintarCambiar();
+  quieta = Date.now() + 400; scrollTo(0, 0); nav.classList.remove("oculta");
 }
+$("btnAtras").onclick = () => irA(vista === "Formatos" ? "Inicio" : previa);
+// La barra se esconde mientras se desplaza la página y vuelve al detenerse.
+let quieta = 0, ultimoY = 0, relojBarra;
+addEventListener("scroll", () => {
+  const nav = document.querySelector("nav"), y = scrollY, d = Math.abs(y - ultimoY);
+  if (Date.now() < quieta) { ultimoY = y; return; }
+  if (d > 4) { nav.classList.add("oculta"); ultimoY = y; }
+  clearTimeout(relojBarra); relojBarra = setTimeout(() => nav.classList.remove("oculta"), 280);
+}, { passive: true });
+// Lo que está por agregar se revisa en la pantalla de escaneo, junto a la lista.
+function verLista() { irA("Escanear"); $("btnVoz").scrollIntoView({ block: "center" }); }
+$("btnRevisar").onclick = verLista;
+$("btnAgregarPend").onclick = () => $("tAgregar").click();
 document.querySelectorAll("nav [data-v]").forEach(b => b.onclick = () => irA(b.dataset.v));
 
 /* ---------- Inicio ---------- */
 // 100 % solo si está completo; así un redondeo no anuncia un final que no llegó.
 const porcentaje = (n, t) => !t || !n ? "0 %" : n >= t ? "100 %" : n / t < .01 ? "<1 %" : `${Math.min(99, Math.round(n / t * 100))} %`;
 function contarAlbum(a) {
-  const e = Object.entries(a.inventario), rep = e.reduce((s, [, n]) => s + n - 1, 0);
-  const tengo = a.total ? e.filter(([c]) => /^\d+$/.test(c) && +c <= a.total).length : e.length;
-  return { tengo, rep, distintas: e.length, total: a.total ?? 0, faltan: a.total ? a.total - tengo : 0, pendientes: (a.temporal ?? []).reduce((s, x) => s + (x.n ?? 1), 0) };
+  const n = Object.values(a.inventario), rep = n.reduce((s, x) => s + x - 1, 0), lista = a.total ? esperados(a) : [], tengo = a.total ? lista.filter(c => a.inventario[c]).length : n.length;
+  return { tengo, rep, distintas: n.length, total: lista.length, faltan: lista.length - tengo, pendientes: (a.temporal ?? []).reduce((s, x) => s + (x.n ?? 1), 0) };
 }
 function pintarKpis() {
   const l = bd.albumes.map(contarAlbum), suma = c => l.reduce((s, k) => s + k[c], 0), con = l.filter(k => k.total), T = con.reduce((s, k) => s + k.total, 0), tengo = con.reduce((s, k) => s + k.tengo, 0);
@@ -741,14 +827,28 @@ function pintarKpis() {
   $("kpis").replaceChildren(dato(suma("faltan"), "faltan", "t-falta"), dato(suma("rep"), "repetidas", "t-rep"), dato(suma("distintas") + suma("rep"), "figuras en total"),
     dato(nuevas(hoy), "nuevas hoy", "t-ok"), dato(nuevas(desde), "nuevas en 7 días", "t-ok"), dato(p, "por agregar", p ? "t-falta" : ""));
 }
+// Portada propia de cada álbum, dibujada a partir de su nombre.
+function tapa(a) {
+  let h = 7; for (const c of a.nombre) h = (h * 31 + c.charCodeAt(0)) % 360;
+  const ini = a.nombre.replace(/\b(los|las|el|la|del|de|y)\b/gi, "").trim().split(/\s+/).map(p => p[0]).join("").slice(0, 3).toUpperCase().replace(/[<>&]/g, ""), g = `g${h}`;
+  const rayos = Array.from({ length: 12 }, (_, i) => `<path d="M42 46L${42 + 120 * Math.cos(i * .5236)} ${46 + 120 * Math.sin(i * .5236)}L${42 + 120 * Math.cos(i * .5236 + .24)} ${46 + 120 * Math.sin(i * .5236 + .24)}z" fill="#fff" opacity=".1"/>`).join("");
+  return "data:image/svg+xml," + encodeURIComponent(`<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 84 104"><defs><linearGradient id="${g}" x2="1" y2="1"><stop stop-color="hsl(${h} 70% 45%)"/><stop offset="1" stop-color="hsl(${(h + 55) % 360} 70% 26%)"/></linearGradient></defs><rect width="84" height="104" fill="url(#${g})"/>${rayos}<rect x="0" width="9" height="104" fill="#0003"/><rect x="24" y="20" width="36" height="46" rx="5" fill="#fff" transform="rotate(-7 42 43)" opacity=".35"/><rect x="24" y="20" width="36" height="46" rx="5" fill="#fff" transform="rotate(5 42 43)"/><path d="M42 30l4 8.5 9 1-6.7 6.200 1.900 9-8.200-4.600-8.200 4.600 1.900-9-6.7-6.200 9-1z" fill="hsl(${h} 70% 45%)" transform="rotate(5 42 43)"/><text x="46" y="90" font-family="sans-serif" font-weight="700" font-size="17" fill="#fff" text-anchor="middle">${ini}</text></svg>`);
+}
+const ICONO = { falta: '<circle cx="12" cy="12" r="9"/><path d="M9.5 9.5a2.5 2.5 0 1 1 3.5 2.300c-.7.3-1 .8-1 1.700M12 16.800v.1"/>', rep: '<rect x="8" y="8" width="12" height="12" rx="2.5"/><path d="M16 8V6a2 2 0 0 0-2-2H6a2 2 0 0 0-2 2v8a2 2 0 0 0 2 2h2"/>', tengo: '<path d="M6 4h12a1 1 0 0 1 1 1v15l-7-4-7 4V5a1 1 0 0 1 1-1z"/>' };
+function dato3(k) {
+  const d = crear("div", { className: "datos" });
+  for (const [i, n, c, t] of [["falta", k.faltan, "t-falta", "Faltan"], ["rep", k.rep, "t-rep", "Repetidas"], ["tengo", k.tengo, "t-ok", "Tienes"]]) { if (i === "falta" && !k.total) continue; const s = crear("span", { className: c, title: t, ariaLabel: `${t}: ${n}` }); s.innerHTML = `<svg viewBox="0 0 24 24" aria-hidden="true">${ICONO[i]}</svg>`; s.append(n); d.append(s); }
+  return d;
+}
 function pintarInicio() {
   $("sinAlbumes").hidden = bd.albumes.length > 0;
   $("misAlbumes").replaceChildren(...bd.albumes.map(a => {
-    const k = contarAlbum(a), n = k.tengo, abrir = crear("button", { className: a === album() ? "principal" : "", textContent: "Abrir", ariaLabel: `Abrir ${a.nombre}` });
-    abrir.onclick = () => { if (bd.activo !== a.id) { bd.activo = a.id; guardar(); limpiarResultado(); pintar(); } irA("Escanear"); };
-    const barra = crear("div", { className: "progreso" }, crear("i")); barra.firstChild.style.width = a.total ? `${n / a.total * 100}%` : "0";
-    const p = k.pendientes;
-    return crear("li", {}, crear("div", {}, crear("strong", { textContent: a.nombre }), crear("small", { textContent: (a.total ? `${n} de ${a.total} figuras` : `${n} figuras. Falta el total`) + (p ? `. ${p} sin agregar` : "") }), ...(a.total ? [crear("div", { className: "medidor" }, barra, crear("b", { textContent: porcentaje(n, a.total) }))] : [])), abrir);
+    const k = contarAlbum(a), act = a === album(), barra = crear("div", { className: "progreso" }, crear("i")); barra.firstChild.style.width = k.total ? `${k.tengo / k.total * 100}%` : "0";
+    return crear("li", { className: act ? "activo" : "" }, crear("img", { className: "tapa", src: tapa(a), alt: "" }),
+      crear("div", {}, ...(act ? [crear("span", { className: "sello", textContent: "✓ Activo" })] : []), crear("strong", { textContent: a.nombre }),
+        crear("small", { className: k.total ? "" : "t-falta", textContent: (k.total ? `${k.total} stickers en total` : "Falta el total de stickers") + (k.pendientes ? `. ${k.pendientes} por agregar` : "") }),
+        ...(k.total ? [crear("div", { className: "medidor" }, barra, crear("b", { textContent: porcentaje(k.tengo, k.total) }))] : []), dato3(k)),
+      crear("div", { className: "fila" }, crear("button", { textContent: "Editar", ariaLabel: `Editar ${a.nombre}`, onclick: () => editarAlbum(a) }), crear("button", { className: "principal", textContent: "Abrir", ariaLabel: `Abrir ${a.nombre}`, onclick: () => { seleccionar(a); irA("Inventario"); } })));
   }));
   $("catalogo").replaceChildren(...PLANTILLAS.map(p => {
     const ya = bd.albumes.some(a => a.plantilla === p.id), b = crear("button", { textContent: ya ? "✓ Agregado" : "Agregar", className: ya ? "t-ok" : "principal", disabled: ya });
@@ -758,6 +858,7 @@ function pintarInicio() {
   pintarKpis();
   $("puntoNuevo").hidden = bd.novedades === VERSION;
 }
+$("dManual").addEventListener("close", () => { if (mHubo) verLista(); });
 $("btnRegistrarAlbum").onclick = () => editarAlbum(null);
 document.querySelectorAll(".numVersion").forEach(e => e.textContent = VERSION);
 $("btnNovedades").onclick = () => {
@@ -767,11 +868,11 @@ $("btnNovedades").onclick = () => {
 $("nCerrar").onclick = () => $("dNovedades").close();
 
 /* ---------- Agregar a mano ---------- */
-let mCant = 1, mRango = false, mUltimo = null;
+let mCant = 1, mRango = false, mUltimo = null, mHubo = false;
 const leerMano = () => { const v = $("mNumero").value.trim(); return v ? normalizar(v, /[a-z]/i.test(v) ? "alfa" : "num") : ""; };
 // Revisa lo escrito: { codigos } si se puede agregar, y el mensaje con su color.
 function revisarMano() {
-  const T = album().total, fuera = T ? `el álbum va del 1 al ${T}` : "escribe un número mayor que 0";
+  const T = album().total, fuera = T ? `el álbum va del 1 al ${T}${mRango ? "" : aparte(album()).map(t => `, y de ${t.prefijo}1 a ${t.prefijo}${t.cantidad}`).join("")}` : "escribe un número mayor que 0";
   if (!mRango) {
     const c = leerMano(), tengo = c && cantidad(c) + enLista(c);
     if (!$("mNumero").value.trim()) return { t: "Falta escribir el número", e: "falta" };
@@ -803,8 +904,8 @@ function modoMano(rango) {
 document.querySelectorAll("#mModo button").forEach(b => b.onclick = () => modoMano(b.dataset.m === "rango"));
 $("btnManual").onclick = () => {
   if (!album()) return editarAlbum(null);
-  $("mNumero").inputMode = album().formatos.some(f => f.tipo === "alfa") ? "text" : "numeric";
-  $("mNumero").value = $("mDesde").value = $("mHasta").value = ""; mUltimo = null; $("dManual").showModal(); modoMano(mRango);
+  $("mNumero").inputMode = album().formatos.some(f => f.tipo === "alfa") || aparte(album()).length ? "text" : "numeric";
+  $("mNumero").value = $("mDesde").value = $("mHasta").value = ""; mUltimo = null; mHubo = false; $("dManual").showModal(); modoMano(mRango);
 };
 $("mNumero").oninput = $("mDesde").oninput = $("mHasta").oninput = mirarMano;
 $("mMenos").onclick = () => { mCant--; mirarMano(); };
@@ -820,12 +921,13 @@ $("fMano").onsubmit = e => {
     if (!guardar()) { album().temporal = temporal().slice(l.length); return; }
     limpiarResultado(); pintarTemporal(); navigator.vibrate?.(80);
   }
+  mHubo = true;
   mUltimo = new Set(temporal().slice(0, temporal().length - previo).map(y => y.id));
   avisar(`${l.length === 1 ? l[0] : `Del ${l[0]} al ${l.at(-1)}`}${x} en la lista`, "ok");
   $("mNumero").value = $("mDesde").value = $("mHasta").value = ""; mCant = 1; mirarMano(); pintarKpis(); $(mRango ? "mDesde" : "mNumero").focus();
 };
 $("mDeshacer").onclick = () => {
-  album().temporal = temporal().filter(x => !mUltimo.has(x.id)); mUltimo = null;
+  album().temporal = temporal().filter(x => !mUltimo.has(x.id)); mUltimo = null; mHubo = false;
   guardar(); limpiarResultado(); pintarTemporal(); pintarKpis(); mirarMano(); avisar("Se quitó lo último que agregaste", "ok");
 };
 
@@ -859,7 +961,7 @@ function oir(texto) {
     const rep = cantidad(k) + enLista(k) > 0;
     aceptar(k, n); anotadas.unshift({ c: k, n, rep, id: temporal()[0].id }); bien.push(n > 1 ? `${k} ×${n}` : k);
   }
-  if (bien.length) { pintarNotas(); anotando(); }
+  if (bien.length) { pintarNotas(); anotando(); marcar("voz"); }
   if (mal.length) poner(e, `${bien.length ? `Anotado: ${bien.join(", ")}. ` : ""}No válido: ${mal.join(", ")}. Di un número y haz una pausa`, "error");
   else if (bien.length) poner(e, `Anotado: ${bien.join(", ")}`, "ok");
   else poner(e, "No entendí un número. Inténtalo de nuevo", "error");
@@ -884,7 +986,7 @@ $("vListo").onclick = () => Voz.detener(vozCambio);
 $("dEscucha").addEventListener("close", () => {
   if (Voz.activo) Voz.detener();
   if (!anotadas.length) return;
-  irA("Escanear"); $("btnVoz").scrollIntoView({ block: "center" });
+  verLista();
   avisar(`${$("vCuenta").textContent} en la lista. Revísalas y toca Agregar a biblioteca`, "ok");
 });
 $("zCancelar").onclick = () => $("dVoz").close();
@@ -909,7 +1011,7 @@ document.addEventListener("visibilitychange", () => { if (document.hidden) Voz.d
 
 /* ---------- Vaciar biblioteca ---------- */
 $("btnVaciar").onclick = () => {
-  const a = album(); if (!a) return;
+  const a = editando;
   const t = Object.values(a.inventario).reduce((s, n) => s + n, 0);
   if (!t) return avisar("La biblioteca de este álbum ya está vacía", "falta");
   $("xTitulo").textContent = `¿Vaciar "${a.nombre}"?`;
@@ -919,11 +1021,11 @@ $("btnVaciar").onclick = () => {
 $("xAcepto").onchange = e => { $("xVaciar").disabled = !e.target.checked; };
 $("xExportar").onclick = () => $("btnExportar").click();
 $("xCancelar").onclick = () => $("dVaciar").close();
-$("xVaciar").onclick = () => { album().inventario = {}; $("dVaciar").close(); if (guardar()) { limpiarResultado(); pintar(); avisar("Biblioteca vaciada", "ok"); } };
+$("xVaciar").onclick = () => { editando.inventario = {}; $("dVaciar").close(); $("dAlbum").close(); if (guardar()) { limpiarResultado(); pintar(); avisar("Biblioteca vaciada", "ok"); } };
 
 /* ---------- Copia de seguridad ---------- */
 $("btnExportar").onclick = () => {
-  const a = crear("a", { href: URL.createObjectURL(new Blob([JSON.stringify(bd)], { type: "application/json" })), download: `figuras-${new Date().toISOString().slice(0, 10)}.json` });
+  marcar("copia"); const a = crear("a", { href: URL.createObjectURL(new Blob([JSON.stringify(bd)], { type: "application/json" })), download: `figuras-${new Date().toISOString().slice(0, 10)}.json` });
   a.click(); setTimeout(() => URL.revokeObjectURL(a.href), 1000);
 };
 $("btnImportar").onclick = () => $("archivoCopia").click();
@@ -948,7 +1050,7 @@ prepararFormatos();
   const salir = () => {
     if (listo) return;
     listo = true; sp.classList.add("fuera"); setTimeout(() => sp.remove(), 400);
-    if (location.hash.startsWith("#cambio=")) abrirEnlace(); else if (!bd.visto) Tutorial.abrir();
+    if (hayEnlace()) abrirEnlace(); else if (!bd.visto) Tutorial.abrir();
   };
   sp.onclick = salir; setTimeout(salir, 2000);
 }

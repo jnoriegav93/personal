@@ -1,6 +1,11 @@
 const VERSION = "1227.18";
 const NOVEDADES = [
   { v: "1227.18", cambios: [
+    "Perfil: nivel, logros, tema claro u oscuro, copias de seguridad y ayuda.",
+    "Cambiar: repetidas por álbum, código QR, enlaces y solicitudes de intercambio.",
+    "Gestión de álbumes: stickers especiales y modelos de pósters.",
+    "La barra se esconde al desplazarte y vuelve al detenerte. Escanear ahora está en el botón +.",
+    "La guía se puede cerrar en cualquier paso.",
     "Agregar a mano: una figura individual o un rango completo, por ejemplo del 10 al 25.",
     "Vista previa de cuántas son nuevas y repetidas, y botón Deshacer." ] },
   { v: "1227.17", cambios: [
