@@ -1,5 +1,7 @@
-const VERSION = "1227.22";
+const VERSION = "1228.00";
 const NOVEDADES = [
+  { v: "1228.00", cambios: [
+    "Sección Donativos en Perfil, con Ko-fi." ] },
   { v: "1227.22", cambios: [
     "Botón Compartir app en Inicio y en Perfil, con WhatsApp, enlace y código QR." ] },
   { v: "1227.21", cambios: [
