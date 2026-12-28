@@ -157,7 +157,8 @@ body.con-sonido { padding-bottom: calc(var(--nav) + 110px); }
 .campeona { margin: 0 -16px 20px; padding: 28px 16px 30px; background: var(--c); color: var(--t); position: relative; overflow: hidden; }
 .campeona > svg { position: absolute; right: -40px; top: -30px; width: 280px; height: 280px; opacity: .3; stroke-width: 3; }
 .campeona > * { position: relative; }
-.campeona h1 { font-size: 54px; margin: 90px 0 8px; overflow-wrap: anywhere; }
+.campeona .cara { width: 190px; margin-top: 16px; }
+.campeona h1 { font-size: 54px; margin: 20px 0 8px; overflow-wrap: anywhere; }
 .camino { list-style: none; padding: 0; margin: 8px 0 22px; }
 .camino li { display: flex; justify-content: space-between; gap: 14px; padding: 11px 0; border-bottom: 1px solid var(--linea); }
 .camino span { color: var(--suave); flex: none; font-size: 14px; }

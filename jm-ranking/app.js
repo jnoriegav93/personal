@@ -1,7 +1,7 @@
 "use strict";
 /* JM Ranking. Las canciones viven en canciones.json; aquí solo se guarda el orden de cada persona (localStorage). */
 
-const VERSION = "1227.23";    // al publicar, cambiarla también en index.html y sw.js (?v=)
+const VERSION = "1227.24";    // al publicar, cambiarla también en index.html y sw.js (?v=)
 const CLAVE = "jmranking:v1";
 const $ = s => document.querySelector(s);
 const vista = $("#vista"), hoja = $("#hoja"), cuerpo = $("#hojaCuerpo");
@@ -483,7 +483,7 @@ const duelo = j => `<div class="ronda" style="padding-top:10px"><h1 style="font-
   <div class="herramientas"><button class="chico" data-a="desvotar" ${j.hechos ? "" : "disabled"}>${I.undo}Duelo anterior</button><button class="chico" data-a="salirTorneo">${I.cerrar}Abandonar</button></div>`;
 function finTorneo({ campeona, hist }) {
   const c = CANCION.get(campeona), suyo = hist.filter(h => h.gana === campeona).reverse();
-  return `<div class="campeona" ${tono(c.album)}>${motivo(c.album)}<p><b>Tu canción campeona</b></p><h1>${esc(c.nombre)}</h1><p>${esc(nombreAlbum(c.album))}</p></div>
+  return `<div class="campeona" ${tono(c.album)}><p><b>Tu canción campeona</b></p>${cara(c.album)}<h1>${esc(c.nombre)}</h1><p>${esc(nombreAlbum(c.album))}</p></div>
     <div class="pila"><button class="btn fuerte ancho" data-a="compartir" data-k="torneo">${I.compartir}Compartir resultados</button>
       ${E.total && lista("total")[0] !== campeona ? '<button class="btn ancho" data-a="coronar">Ponerla n.º 1 en mi ranking total</button>' : ""}
       <button class="btn ancho" data-a="otroTorneo">Jugar otro torneo</button></div>
@@ -502,7 +502,17 @@ vista.addEventListener("submit", e => {
 
 /* ---------- Imagen para compartir ---------- */
 const T = '"Titulos",sans-serif', S = '"Texto",sans-serif', OSCURO = "#121016", CREMA = "#f4f1ea", GRIS = "#b3adbb", ORO = "#efbd2a";
-const FIRMA = "JM Ranking · hecho por un fan, solo por diversión";
+const FIRMA = "JM Ranking · hecho por un fan, solo por diversión · Portadas: Spotify";
+// Portadas para dibujar en las imágenes. Si una no carga, devuelve null y se usa el dibujo propio.
+const tapas = new Map();
+function cargarTapa(al) {
+  const u = https(al.portada); if (!u) return Promise.resolve(null);
+  if (!tapas.has(u)) tapas.set(u, new Promise(ok => {
+    const im = new Image(), no = () => { tapas.delete(u); ok(null); }, reloj = setTimeout(no, 6000);
+    im.crossOrigin = "anonymous"; im.onload = () => { clearTimeout(reloj); ok(im); }; im.onerror = () => { clearTimeout(reloj); no(); }; im.src = u;
+  }));
+  return tapas.get(u);
+}
 const aBlob = cv => new Promise(ok => cv.toBlob(ok, "image/png"));
 
 // Lienzo con ayudas de dibujo. txt achica la letra hasta que quepa; parrafo reparte en líneas y devuelve cuánto ocupó.
@@ -532,22 +542,30 @@ async function lienzo(W, H, fondo, t) {
     im.src = "data:image/svg+xml," + encodeURIComponent(motivo(al).replace("<svg", `<svg xmlns="http://www.w3.org/2000/svg" width="900" height="900" color="${c}" fill="none" stroke="${c}" stroke-width="3" stroke-linecap="round" stroke-linejoin="round"`));
     await im.decode(); x.globalAlpha = alfa; x.drawImage(im, px, py, z, z); x.globalAlpha = 1;
   };
+  // Portada completa, sin recortar ni escribirle encima
+  const tapa = async (al, px, py, z) => {
+    const im = await cargarTapa(al), rad = Math.min(16, z * .07);
+    if (im) { x.save(); x.beginPath(); x.roundRect(px, py, z, z, rad); x.clip(); x.drawImage(im, px, py, z, z); x.restore(); }
+    else { caja(px, py, z, z, rad, al.color); await dibujo(al, px, py, z, 1); }
+    x.beginPath(); x.roundRect(px, py, z, z, rad); x.strokeStyle = "#ffffff40"; x.lineWidth = 2; x.stroke();
+  };
   const franja = () => ALBUMES.filter(a => a.tipo !== "extra").forEach((a, i, l) => { x.fillStyle = a.color; x.fillRect(i * W / l.length, 0, W / l.length + 1, 26); });
-  return { cv, x, W, H, txt, parrafo, caja, dibujo, franja };
+  return { cv, x, W, H, txt, parrafo, caja, dibujo, tapa, franja };
 }
 
 async function imagen(k) {
   const disco = k.startsWith("album:") && ALBUM.get(k.slice(6)), quien = E.perfil?.nombre, m = 80, W = 1080, H = 1350;
   const L = await lienzo(W, H, disco ? disco.color : OSCURO, disco ? tinta(disco) : CREMA), { txt } = L;
-  if (disco) await L.dibujo(disco, W - 390, -70, 480, .22); else L.franja();
-  txt(disco ? disco.nombre : k === "discos" ? "Mis discos en orden" : "Mi Top 10", m, 160, 104, W - 2 * m, T, 800);
-  txt((quien ? `Ranking de ${quien} · ` : disco ? "Mi ranking del disco · " : "") + artista, m, 218, 36, W - 2 * m, S, 400);
-  lista(k).slice(0, 10).forEach((id, i) => {
+  const ancho = W - 2 * m - (disco ? 210 : 0);
+  if (disco) await L.tapa(disco, W - m - 180, 60, 180); else L.franja();
+  txt(disco ? disco.nombre : k === "discos" ? "Mis discos en orden" : "Mi Top 10", m, 160, 104, ancho, T, 800);
+  txt((quien ? `Ranking de ${quien} · ` : disco ? "Mi ranking del disco · " : "") + artista, m, 218, 36, ancho, S, 400);
+  for (const [i, id] of lista(k).slice(0, 10).entries()) {
     const c = k === "discos" ? ALBUM.get(id) : CANCION.get(id), y = 318 + i * 98, sangria = disco ? 100 : 178;
     txt(String(i + 1), m, y, 66, 90, T, 800);
-    if (!disco) L.caja(m + 96, y - 50, 56, 56, 10, (c.album || c).color, "#ffffff33");
+    if (!disco) await L.tapa(c.album || c, m + 86, y - 58, 74);
     txt(c.nombre, m + sangria, y - 6, 42, W - 2 * m - sangria, S, 600);
-  });
+  }
   txt(FIRMA, m, H - 52, 28, W - 2 * m, S, 400);
   return aBlob(L.cv);
 }
@@ -556,7 +574,7 @@ async function imagen(k) {
 const DISENOS = {
   campeona: ["Campeona", async j => {
     const c = CANCION.get(j.campeona), al = c.album, L = await lienzo(1080, 1350, al.color, tinta(al)), m = 80, a = 920;
-    await L.dibujo(al, 430, -70, 740, .32);
+    await L.tapa(al, m, 90, 600);
     L.txt(E.perfil?.nombre ? `La campeona de ${E.perfil.nombre}` : "Mi canción campeona", m, 800, 44, a, S, 600);
     const y = 830 + L.parrafo(c.nombre, m, 830, 150, a, 2, 60);
     L.txt(`${artista} · ${nombreAlbum(al)}`, m, y + 70, 38, a, S, 400);
@@ -565,9 +583,9 @@ const DISENOS = {
   }],
   camino: ["Camino al título", async j => {
     const c = CANCION.get(j.campeona), al = c.album, t = tinta(al), L = await lienzo(1080, 1350, al.color, t), m = 80, a = 920;
-    await L.dibujo(al, 640, -90, 520, .14);
-    L.txt(E.perfil?.nombre ? `El torneo de ${E.perfil.nombre}` : "Así ganó mi torneo", m, 120, 38, a, S, 600);
-    const y0 = 140 + L.parrafo(c.nombre, m, 140, 112, a, 2, 60) + 56, suyos = j.hist.filter(h => h.gana === j.campeona);
+    await L.tapa(al, 1080 - m - 190, 74, 190);
+    L.txt(E.perfil?.nombre ? `El torneo de ${E.perfil.nombre}` : "Así ganó mi torneo", m, 120, 38, a - 220, S, 600);
+    const y0 = 140 + Math.max(L.parrafo(c.nombre, m, 140, 112, a - 220, 2, 60) + 56, 170), suyos = j.hist.filter(h => h.gana === j.campeona);
     const paso = (1240 - y0) / suyos.length, tam = Math.min(62, paso * .46);
     suyos.forEach((h, i) => {
       const y = y0 + i * paso, v = CANCION.get(h.pierde), final = h.ronda === 2;
@@ -582,23 +600,24 @@ const DISENOS = {
   podio: ["Podio", async j => {
     const L = await lienzo(1080, 1350, OSCURO, CREMA), final = j.hist.at(-1), semis = j.hist.filter(h => h.ronda === 4).map(h => h.pierde), m = 60;
     L.franja(); titulo(L, "Mi podio", m);
-    const bloque = (id, n, px, py, w, h, max, eti) => {
+    const bloque = async (id, n, px, py, w, h, max, eti) => {
       const c = CANCION.get(id), t = tinta(c.album);
       L.caja(px, py, w, h + 40, [26, 26, 0, 0], c.album.color, "#ffffff26");
       L.txt(n, px + 26, py + max * 1.75, max * 1.7, w - 52, T, 800, t);
-      const y = py + max * 1.95 + L.parrafo(c.nombre, px + 26, py + max * 1.95, max, w - 52, 4, 30, T, 800, t, 1.02);
+      const z = max * 2.1; await L.tapa(c.album, px + w - 20 - z, py + 20, z);
+      const y = py + max * 2.45 + L.parrafo(c.nombre, px + 26, py + max * 2.45, max, w - 52, 4, 30, T, 800, t, 1.02);
       L.txt(c.album.nombre, px + 26, y + 40, 28, w - 52, S, 400, t);
       L.txt(eti, px + 26, py + h - 24, 27, w - 52, S, 600, t);
     };
     const base = 1010, w = 310;
-    bloque(final.pierde, "2", m, 460, w, base - 460, 56, "Subcampeona");
-    bloque(j.campeona, "1", m + w + 15, 290, w, base - 290, 68, "Campeona");
+    await bloque(final.pierde, "2", m, 460, w, base - 460, 56, "Subcampeona");
+    await bloque(j.campeona, "1", m + w + 15, 290, w, base - 290, 68, "Campeona");
     // tercer escalón: las dos semifinalistas comparten puesto
-    bloque(semis[0], "3", m + 2 * (w + 15), 560, w, base - 560, 50, "Semifinalista");
+    await bloque(semis[0], "3", m + 2 * (w + 15), 560, w, base - 560, 50, "Semifinalista");
     L.x.fillStyle = OSCURO; L.x.fillRect(0, base, 1080, 60);
-    const c = CANCION.get(semis[1]); L.caja(m, base + 24, 960, 150, 22, c.album.color, "#ffffff26");
+    const c = CANCION.get(semis[1]); L.caja(m, base + 24, 960, 150, 22, c.album.color, "#ffffff26"); await L.tapa(c.album, m + 960 - 132, base + 40, 118);
     L.txt("3", m + 28, base + 132, 96, 80, T, 800, tinta(c.album));
-    L.txt(c.nombre, m + 110, base + 98, 54, 820, T, 800, tinta(c.album)); L.txt(`${c.album.nombre} · Semifinalista`, m + 110, base + 143, 28, 820, S, 400, tinta(c.album));
+    L.txt(c.nombre, m + 110, base + 98, 54, 690, T, 800, tinta(c.album)); L.txt(`${c.album.nombre} · Semifinalista`, m + 110, base + 143, 28, 690, S, 400, tinta(c.album));
     L.txt(FIRMA, m, 1298, 28, 960, S, 400, GRIS);
     return L.cv;
   }],
@@ -634,6 +653,8 @@ async function llaves(cols, nombre, W, H) {
     const q = L.parrafo(s.nombre, px, null, max, a, lin, 19, S, 600, color, 1.12);
     L.parrafo(s.nombre, px, y + (h - q) / 2 - 5, max, a, lin, 19, S, 600, color, 1.12);
   }));
+  const u = cols.length - 1;
+  await L.tapa(CANCION.get(camp).album, cx(u), cy(u, 0) - alto(u) / 2 - w - 18, w);
   L.txt(FIRMA, m, H - 40, 26, W - 2 * m, S, 400, GRIS);
   return L.cv;
 }
