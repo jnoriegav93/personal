@@ -1,0 +1,48 @@
+<!DOCTYPE html>
+<html lang="es">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<meta name="theme-color" content="#070b1f">
+<meta name="robots" content="noindex">
+<title>Álbum de figuras se mudó</title>
+<link rel="canonical" href="https://figuscan.j3nv.workers.dev/home">
+<link rel="icon" href="icon.svg" type="image/svg+xml">
+<link rel="manifest" href="manifest.webmanifest">
+<style>
+*{box-sizing:border-box}[hidden]{display:none!important}
+body{margin:0;min-height:100dvh;display:grid;place-items:center;padding:24px 18px;color:#eef2ff;font:17px/1.5 system-ui,sans-serif;background:radial-gradient(80% 60% at 20% 15%,#1c4a8f,transparent),radial-gradient(80% 70% at 90% 80%,#552a86,transparent),#070b1f}
+main{width:100%;max-width:460px}h1{font-size:1.7rem;line-height:1.2;margin:18px 0 8px}h2{font-size:1.1rem;margin:22px 0 4px}p{margin:0 0 12px;color:#c9d2ea}
+a.b,button{display:flex;align-items:center;justify-content:center;width:100%;min-height:52px;margin:10px 0;padding:0 16px;border:1px solid #ffffff40;border-radius:14px;background:#ffffff14;color:#fff;font:600 1rem system-ui,sans-serif;text-decoration:none;cursor:pointer}a.b.p{background:#5b67ea;border-color:#7a85f5}
+ol{margin:0;padding-left:22px;color:#c9d2ea}li{margin:6px 0}#ok{color:#4ade80;font-weight:600}:focus-visible{outline:3px solid #fff;outline-offset:3px}
+</style>
+</head>
+<body><main>
+  <img src="logo.svg" alt="Álbum de figuras" width="149" height="60">
+  <h1>La app se mudó</h1>
+  <p>Ahora entras con tu cuenta de Google y tus álbumes se guardan en la nube.</p>
+  <div id="datos" hidden>
+    <h2>Lleva tus álbumes</h2>
+    <p id="resumen"></p>
+    <ol><li>Descarga tu copia con este botón.</li><li>Abre la nueva dirección y entra con Google.</li><li>En Perfil, toca Importar y elige el archivo.</li></ol>
+    <button id="copia">Descargar mi copia</button>
+    <p id="ok" role="status" hidden>Copia descargada. Ya puedes ir a la nueva dirección.</p>
+  </div>
+  <a class="b p" href="https://figuscan.j3nv.workers.dev/">Ir a la nueva dirección</a>
+  <p>Si la tenías instalada, quita el icono anterior e instala la nueva.</p>
+</main>
+<script>
+const NUEVA = "https://figuscan.j3nv.workers.dev/";
+// Los enlaces de intercambio que ya se enviaron siguen funcionando.
+if (location.hash.length > 6) location.replace(NUEVA + location.hash);
+let t = null, d = null; try { t = localStorage.getItem("album-figuras"); d = JSON.parse(t); } catch { /* sin datos */ }
+if (d?.albumes?.length) {
+  const n = d.albumes.reduce((s, a) => s + Object.keys(a.inventario ?? {}).length, 0);
+  document.getElementById("resumen").textContent = `En este dispositivo tienes ${d.albumes.length === 1 ? "1 álbum" : `${d.albumes.length} álbumes`} con ${n} ${n === 1 ? "figura distinta" : "figuras distintas"}: ${d.albumes.map(a => a.nombre).join(", ")}.`;
+  document.getElementById("datos").hidden = false;
+  document.getElementById("copia").onclick = () => { const a = document.createElement("a"); a.href = URL.createObjectURL(new Blob([t], { type: "application/json" })); a.download = "figuras-copia.json"; a.click(); document.getElementById("ok").hidden = false; };
+}
+navigator.serviceWorker?.getRegistration().then(r => r?.update()).catch(() => {});
+</script>
+</body>
+</html>
